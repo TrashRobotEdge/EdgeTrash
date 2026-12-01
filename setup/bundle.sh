@@ -20,7 +20,8 @@ cd "$REPO"
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "[!!] uncommitted changes are NOT in the bundle: commit first if the Pi needs them"
 fi
-git bundle create -q "$B/repo.bundle" HEAD "$(git branch --show-current)"
+branch=$(git branch --show-current)  # empty on a detached HEAD (e.g. the clone TrashLocalisation's setup pins)
+git bundle create -q "$B/repo.bundle" HEAD ${branch:+"$branch"}
 
 shopt -s nullglob
 for f in models/files/*.{onnx,tflite,hef,blob,so,npy}; do cp "$f" "$B/files/"; done
