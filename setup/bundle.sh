@@ -17,13 +17,17 @@ B="$STAGE/edgetrash-bundle"
 mkdir -p "$B/files" "$B/data"
 
 cd "$REPO"
+[[ -x .venv/bin/python && -f data/coco/annotations/instances_val2017.json ]] ||
+  { echo "[XX] needs the vm-dev setup with COCO: bash setup/setup.sh --config vm-dev, and say yes to the COCO download"; exit 1; }
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "[!!] uncommitted changes are NOT in the bundle: commit first if the Pi needs them"
 fi
-git bundle create -q "$B/repo.bundle" HEAD "$(git branch --show-current)"
+branch=$(git branch --show-current)  # empty on a detached HEAD (e.g. the clone TrashLocalisation's setup pins)
+git bundle create -q "$B/repo.bundle" HEAD ${branch:+"$branch"}
 
 shopt -s nullglob
 for f in models/files/*.{onnx,tflite,hef,blob,so,npy}; do cp "$f" "$B/files/"; done
+[[ -n "$(ls "$B/files")" ]] || { echo "[XX] no model files in models/files/: bash models/fetch.sh (~1 min) or bash bench/dryrun.sh models"; exit 1; }
 .venv/bin/python data/coco_eval.py make >/dev/null
 mkdir -p "$B/data/data/coco/annotations" && cp data/coco/annotations/coco-eval-subset.json "$B/data/data/coco/annotations/"
 for list in $(grep -h '^frames:' bench/protocol.yaml bench/configs/*.yaml | awk '{print $2}' | sort -u); do
@@ -43,7 +47,9 @@ DEST="${EDGETRASH_DIR:-$HOME/EdgeTrash}"
 (cd "$HERE" && sha256sum -c --quiet SHA256SUMS) || { echo "[XX] bundle corrupted: copy it again"; exit 1; }
 if [[ -d "$DEST/.git" ]]; then
   git -C "$DEST" fetch -q "$HERE/repo.bundle" "+HEAD:refs/remotes/bundle/head"
-  git -C "$DEST" checkout -q -B bundle bundle/head
+  git -C "$DEST" checkout -q -B bundle bundle/head || {
+    echo "[XX] the files above are in the way: results already copied to the laptop are in the bundle, delete them here."
+    echo "     Anything else: copy it off first (or git -C $DEST stash). Then re-run this script."; exit 1; }
 else
   git clone -q "$HERE/repo.bundle" "$DEST"
 fi
