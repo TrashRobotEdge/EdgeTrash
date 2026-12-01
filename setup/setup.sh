@@ -70,7 +70,7 @@ make_venv() {  # $1 = venv dir, $2 = extra venv flags, $3 = python
 
 pip_extras() {  # $1 = extras, rest = extra pip args
   local extras="$1"; shift
-  (cd "$REPO" && .venv/bin/pip install -q -e ".[$extras]" "$@")
+  (cd "$REPO" && .venv/bin/pip install -q -e ".[$extras]" "$@") || die "pip install failed: see the error above"
   ok "pip: edgetrash[$extras]"
 }
 
