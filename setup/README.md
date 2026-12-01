@@ -55,7 +55,7 @@ Only needed on the machine that compiles (VM/laptop), never on the Pi. It must b
 
 If 3.33.0 isn't listed even in *Archive*, the account may lack access: ask on community.hailo.ai. **Don't take 3.34.** Until then, `python models/compile_hailo.py --zoo yolov8n` gets Hailo's pre-compiled reference `.hef` (a vendor reference, not our model).
 
-**No internet on the Pi:** on the laptop, `python3 data/coco_eval.py fetch --root /media/$USER/<stick>/edgetrash-data`, then on the Pi `cp -r /media/$USER/<stick>/edgetrash-data/. ~/EdgeTrash/` and re-run `install.sh` (it skips images already there).
+**No internet on the Pi:** `setup.sh` still needs it (apt, PyPI): use the hotspot for that. Only the COCO images can come by stick: on the laptop, `python3 data/coco_eval.py fetch --root /media/$USER/<stick>/edgetrash-data`, then on the Pi `cp -r /media/$USER/<stick>/edgetrash-data/. ~/EdgeTrash/` and re-run `install.sh` (it skips images already there).
 
 ## When it fails
 Write it in [docs/problems.md](../docs/problems.md) (symptom → diagnosis → alternatives). Known ones:
