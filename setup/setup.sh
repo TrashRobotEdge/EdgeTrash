@@ -143,7 +143,7 @@ oak() {
 
 vm_dev() {
   need_venv
-  apt_install python3-dev
+  apt_install python3-dev curl unzip  # COCO and models/fetch.sh download with curl
   make_venv "$REPO/.venv"
   if [[ $(uname -m) == x86_64 ]]; then
     pip_extras "models,onnx,tflite,bench,dev" --extra-index-url "$TORCH_INDEX"  # no tvm: conflicts with litert-torch. No oak: no OAK on the VM
