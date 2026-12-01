@@ -69,7 +69,7 @@ need_venv() {  # the venv module, whatever the distro calls its package (python3
 }
 
 make_venv() {  # $1 = venv dir, $2 = extra venv flags, $3 = python
-  [[ -x "$1/bin/python" ]] || "${3:-python3}" -m venv ${2:-} "$1"
+  [[ -x "$1/bin/pip" ]] || "${3:-python3}" -m venv ${2:-} "$1"  # bin/pip: a run stopped mid-venv leaves one without it
   "$1/bin/pip" install -q --upgrade "pip==25.3"
   ok "venv: $1 ($("$1/bin/python" --version))"
 }
