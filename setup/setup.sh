@@ -53,7 +53,13 @@ apt_install() {
   local missing=()
   for p in "$@"; do dpkg -s "$p" &>/dev/null || missing+=("$p"); done
   [[ ${#missing[@]} -eq 0 ]] && { ok "apt: $* already there"; return; }
-  $SUDO apt-get update -qq && $SUDO apt-get install -y -qq "${missing[@]}"
+  local i
+  for i in 1 2 3 4 5 6; do  # after boot apt-daily holds apt's locks, and update doesn't wait for its lock (problems.md)
+    $SUDO apt-get update -qq && break
+    [[ $i == 6 ]] && die "apt-get update failed: see above"
+    warn "apt-get update failed, maybe another apt is running: retrying in 20 s"; sleep 20
+  done
+  $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y -qq "${missing[@]}"
   ok "apt: installed ${missing[*]}"
 }
 
@@ -63,7 +69,7 @@ need_venv() {  # the venv module, whatever the distro calls its package (python3
 }
 
 make_venv() {  # $1 = venv dir, $2 = extra venv flags, $3 = python
-  [[ -x "$1/bin/python" ]] || "${3:-python3}" -m venv ${2:-} "$1"
+  [[ -x "$1/bin/pip" ]] || "${3:-python3}" -m venv ${2:-} "$1"  # bin/pip: a run stopped mid-venv leaves one without it
   "$1/bin/pip" install -q --upgrade "pip==25.3"
   ok "venv: $1 ($("$1/bin/python" --version))"
 }
@@ -137,7 +143,7 @@ oak() {
 
 vm_dev() {
   need_venv
-  apt_install python3-dev
+  apt_install python3-dev curl unzip  # COCO and models/fetch.sh download with curl
   make_venv "$REPO/.venv"
   if [[ $(uname -m) == x86_64 ]]; then
     pip_extras "models,onnx,tflite,bench,dev" --extra-index-url "$TORCH_INDEX"  # no tvm: conflicts with litert-torch. No oak: no OAK on the VM
