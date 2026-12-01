@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-hailo/
 build/
 dist/
 # large artefacts: GitHub Releases / shared drive, never git
@@ -12,14 +13,14 @@ dist/
 *.hef
 *.har
 *.blob
-*.engine
 data/raw/
 data/images/
 data/labels/
 bags/
 *.db3
 *.mcap
-# LaTeX build files (the final PDF is committed on purpose)
+# LaTeX build files, PDF included: latexmk rebuilds it, the hand-in PDF goes to a Release
+report/*.pdf
 report/*.aux
 report/*.log
 report/*.out
@@ -33,3 +34,15 @@ report/*.synctex.gz
 *Zone.Identifier
 .DS_Store
 .vscode/
+# benchmark kit: data, models and training runs stay local
+data/coco/
+models/files/
+runs/
+edgetrash-bundle.tar
+*.npy
+*.so
+
+# Hailo SDK writes its logs into the working folder
+acceleras.log
+hailo_sdk.*.log
+allocator.log

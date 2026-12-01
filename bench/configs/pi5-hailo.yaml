@@ -1,0 +1,5 @@
+device: pi5-hailo
+label: null
+variants:
+  - yolov8n-coco-640-int8-hailo         # ours, models/compile_hailo.py (needs the DFC)
+  - yolov8n-zoo-640-int8-hailo          # Hailo's pre-compiled reference, not our model

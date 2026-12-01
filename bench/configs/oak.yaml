@@ -1,0 +1,5 @@
+device: oak
+label: null                          # write the host (Pi 4 / Pi 5) in the run notes: it's also in meta.json
+variants:
+  - yolov8n-coco-640-fp16-oak
+  - ssdlite-coco-320-fp16-oak

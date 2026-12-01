@@ -1,0 +1,15 @@
+device: pi4-cpu
+label: null
+variants:
+  - yolov8n-coco-640-fp32-onnx
+  - yolov8n-coco-640-int8-onnx
+  - yolov8n-coco-640-fp32-tflite
+  - yolov8n-coco-640-int8-tflite
+  - yolov8n-coco_p51-640-fp32-onnx      # pruned: 51 % of MACs removed (models/prune.py --target 0.5)
+  - yolov8n-coco-320-fp32-onnx          # input size factor
+  - ssdlite-coco-320-fp32-onnx
+  - ssdlite-coco-320-int8-onnx
+  - ssdlite-coco-320-fp32-tflite
+  - ssdlite-coco-320-int8-tflite
+  - hsv-red                             # classical baseline, no model file
+  - yolov8n-coco-640-fp32-tvm_pi4          # compile on the Pi: models/compile_tvm.py --target pi4
