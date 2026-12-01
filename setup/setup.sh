@@ -139,7 +139,13 @@ vm_dev() {
   need_venv
   apt_install python3-dev
   make_venv "$REPO/.venv"
-  pip_extras "models,onnx,tflite,bench,dev" --extra-index-url "$TORCH_INDEX"  # no tvm: conflicts with litert-torch. No oak: no OAK on the VM
+  if [[ $(uname -m) == x86_64 ]]; then
+    pip_extras "models,onnx,tflite,bench,dev" --extra-index-url "$TORCH_INDEX"  # no tvm: conflicts with litert-torch. No oak: no OAK on the VM
+  else  # litert-torch (export) only ships x86_64 Linux wheels: measure only, with the released models
+    warn "$(uname -m): no export tools here, using the prebuilt models (skip bench/dryrun.sh models)"
+    pip_extras "onnx,tflite,bench,dev"
+    bash "$REPO/models/fetch.sh"
+  fi
   (cd "$REPO" && .venv/bin/pre-commit install >/dev/null && ok "pre-commit hook installed")
   if [[ ! -d "$REPO/data/coco/val2017" ]]; then
     local yn=y; [[ $YES == 1 ]] || read -r -p "  Download COCO val2017 (1 GB) for the dry run? [y/N] " yn
@@ -158,6 +164,7 @@ vm_dev() {
 }
 
 vm_hailo() {  # compiler only: no smoke test (nothing runs without the chip)
+  [[ $(uname -m) == x86_64 ]] || die "the Hailo compiler needs an x86_64 machine, this one is $(uname -m)"
   [[ -f "$DFC" ]] || die "give the Dataflow Compiler wheel: --dfc <path to hailo_dataflow_compiler-3.33.0-...whl> (how to get it: setup/README.md)"
   need_venv python3.10
   apt_install python3.10-dev python3-tk graphviz libgraphviz-dev

@@ -8,8 +8,8 @@
 | `pi5-cpu` | Pi 5 | same | board is a Pi 5, Trixie |
 | `pi5-hailo` | Pi 5 + Hailo-8L | `hailo-all` (apt, HailoRT 4.23.0, held so apt upgrades don't move it), venv sees its Python binding | `hailortcli fw-control identify`, PCIe link |
 | `oak` | any Pi with the OAK-D Pro | DepthAI 3.12.2 + udev rule | OAK found, USB 3 (5000M) |
-| `vm-dev` | VM / laptop | training + export + compile tools (not TVM: compiled on the Pis), pre-commit | asks to download COCO val2017 (1 GB) for the dry run |
-| `vm-hailo` | VM / laptop | Hailo Dataflow Compiler 3.33.0 + Model Zoo v2.17 in `.venv-hailo` | needs the DFC wheel (below) |
+| `vm-dev` | VM / laptop | training + export + compile tools (not TVM: compiled on the Pis), pre-commit. ARM: no export tools (x86_64 wheels only), downloads the prebuilt models instead | asks to download COCO val2017 (1 GB) for the dry run |
+| `vm-hailo` | x86_64 VM / laptop | Hailo Dataflow Compiler 3.33.0 + Model Zoo v2.17 in `.venv-hailo` | needs the DFC wheel (below) |
 
 ## Class day runbook (Pi)
 1. **Flash** with Raspberry Pi Imager: *Raspberry Pi OS (64-bit)*, Trixie ([ADR 0001](../docs/decisions/0001-one-os-raspberry-pi-os.md)). In *OS customisation*: hostname (`pi4-trash`, `pi5-trash`), user + password, **Wi-Fi = the phone hotspot** we use in class, **enable SSH**.
