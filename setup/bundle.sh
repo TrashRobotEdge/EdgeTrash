@@ -47,7 +47,9 @@ DEST="${EDGETRASH_DIR:-$HOME/EdgeTrash}"
 (cd "$HERE" && sha256sum -c --quiet SHA256SUMS) || { echo "[XX] bundle corrupted: copy it again"; exit 1; }
 if [[ -d "$DEST/.git" ]]; then
   git -C "$DEST" fetch -q "$HERE/repo.bundle" "+HEAD:refs/remotes/bundle/head"
-  git -C "$DEST" checkout -q -B bundle bundle/head
+  git -C "$DEST" checkout -q -B bundle bundle/head || {
+    echo "[XX] the files above are in the way: results already copied to the laptop are in the bundle, delete them here."
+    echo "     Anything else: copy it off first (or git -C $DEST stash). Then re-run this script."; exit 1; }
 else
   git clone -q "$HERE/repo.bundle" "$DEST"
 fi
