@@ -53,7 +53,13 @@ apt_install() {
   local missing=()
   for p in "$@"; do dpkg -s "$p" &>/dev/null || missing+=("$p"); done
   [[ ${#missing[@]} -eq 0 ]] && { ok "apt: $* already there"; return; }
-  $SUDO apt-get update -qq && $SUDO apt-get install -y -qq "${missing[@]}"
+  local i
+  for i in 1 2 3 4 5 6; do  # after boot apt-daily holds apt's locks, and update doesn't wait for its lock (problems.md)
+    $SUDO apt-get update -qq && break
+    [[ $i == 6 ]] && die "apt-get update failed: see above"
+    warn "apt-get update failed, maybe another apt is running: retrying in 20 s"; sleep 20
+  done
+  $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y -qq "${missing[@]}"
   ok "apt: installed ${missing[*]}"
 }
 
