@@ -13,7 +13,7 @@
 
 ## Class day runbook (Pi)
 1. **Flash** with Raspberry Pi Imager: *Raspberry Pi OS (64-bit)*, Trixie ([ADR 0001](../docs/decisions/0001-one-os-raspberry-pi-os.md)). In *OS customisation*: hostname (`pi4-trash`, `pi5-trash`), user + password, **Wi-Fi = the phone hotspot** we use in class, **enable SSH**.
-2. **On the laptop (VM):** `bash setup/bundle.sh` → `edgetrash-bundle.tar` (repo + model files + eval annotations, checksummed). No COCO images: the Pi fetches them (~1 min on the VM's network, checksums checked). Copy it to a USB stick.
+2. **On the laptop (VM):** `bash setup/bundle.sh` → `edgetrash-bundle.tar` (repo + model files + eval annotations, checksummed). No COCO images: the Pi fetches them (~1 min on the VM's network, checksums checked). Copy it to a USB stick. Needs the `vm-dev` setup with COCO and the model files (`bash models/fetch.sh`, ~1 min).
    - A USB cable between Pi and laptop is *not* a file link out of the box (on the Pi 5 that port is power). Use a stick, or `scp edgetrash-bundle.tar <user>@<pi>.local:~` over the hotspot.
 3. **On the Pi** (keyboard or `ssh <user>@<pi>.local`):
    ```bash
@@ -60,5 +60,6 @@ If 3.33.0 isn't listed even in *Archive*, the account may lack access: ask on co
 ## When it fails
 Write it in [docs/problems.md](../docs/problems.md) (symptom → diagnosis → alternatives). Known ones:
 - Hailo not answering after the first install → reboot.
+- `install.sh` stops on files in the way (second class day) → do what it prints, re-run.
 - OAK not found → replug after the udev rule, use a blue USB 3 port.
 - Governor back to `ondemand` after a reboot → re-run the script (`bench/run.py` warns).
