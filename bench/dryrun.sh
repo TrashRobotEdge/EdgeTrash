@@ -10,6 +10,7 @@ PY=.venv/bin/python
 CALIB=data/splits/coco-calib.txt
 
 if [[ "${1:-}" == models ]]; then  # models/README.md
+$PY -c "import litert_torch" 2>/dev/null || { echo "[XX] no export tools in .venv (ARM?): bash models/fetch.sh instead"; exit 1; }
 $PY models/export.py --arch yolov8n --to onnx-fp32 onnx-int8 tflite-fp32 tflite-int8 --calib $CALIB
 $PY models/export.py --arch yolov8n --size 320 --to onnx-fp32
 $PY models/prune.py --arch yolov8n --target 0.5
