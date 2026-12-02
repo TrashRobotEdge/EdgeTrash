@@ -55,7 +55,7 @@ target-version = "py310"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["edgetrash", "common", "pruning", "ssdlite", "run", "meta", "power", "monitor", "sweep"]
+known-first-party = ["edgetrash", "common", "pruning", "ssdlite", "run", "meta", "power", "monitor", "sweep", "analyze", "mission"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
