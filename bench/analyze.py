@@ -3,6 +3,8 @@
     python bench/analyze.py                         # every device under results/raw/
     python bench/analyze.py --meter meter.csv       # add the inline meter (columns t_unix,watts)
 
+Only results made with the model files in models/manifest.yaml count (same sha256): the others are listed, not used.
+
 Writes results/summary.csv (one row per device x variant: median over repetitions + IQR),
 results/accuracy.csv (mAP, drop vs FP32, quality gate), results/stability.csv (R8: run.py --duration-s,
 p95 of the first vs last 5 min) and results/figures/*.png.
@@ -22,6 +24,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter  # noqa: E402
 
+from edgetrash.detector import read_manifest  # noqa: E402
 from meta import RAW, REPO  # noqa: E402
 from power import load_meter_csv  # noqa: E402
 
@@ -141,9 +144,22 @@ def reference(variant: str) -> str:
     return f"{arch}-{unpruned}-{size}-fp32-onnx"
 
 
-def accuracy_table() -> pd.DataFrame:
-    # <variant>@<min score>.json = a reference scored like a Hailo .hef (accuracy.py), not a result of its own
-    rows = [json.loads(p.read_text()) | {"device": p.parent.parent.name, "ref_only": "@" in p.stem} for p in RAW.glob("*/accuracy/*.json")]
+def current_model(variant: str, recorded: dict | None, manifest: dict) -> bool:
+    """Was this result made with today's model file? A rebuilt model must not share a median with the old one.
+    HSV has no file (no sha256 on either side). A result that recorded no manifest can't be checked: not current."""
+    entry = manifest.get(variant)
+    return entry is not None and recorded is not None and recorded.get("sha256") == entry.get("sha256")
+
+
+def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
+    rows = []
+    for p in sorted(RAW.glob("*/accuracy/*.json")):
+        r = json.loads(p.read_text(encoding="utf-8"))
+        if not current_model(r["variant"], r.get("manifest"), manifest):
+            dropped.append(p)
+            continue
+        # <variant>@<min score>.json = a reference scored like a Hailo .hef (accuracy.py), not a result of its own
+        rows.append(r | {"device": p.parent.parent.name, "ref_only": "@" in p.stem})
     if not rows:
         return pd.DataFrame()
     acc = pd.DataFrame(rows)
@@ -286,11 +302,16 @@ def main():
     meter = load_meter_csv(args.meter) if args.meter else None
     FIG.mkdir(parents=True, exist_ok=True)
 
-    rows, long_runs, samples, labels = [], [], {}, {}
+    manifest = read_manifest()
+    rows, long_runs, samples, labels, dropped = [], [], {}, {}, []
     for device_dir in sorted(p for p in RAW.iterdir() if p.is_dir() and (not args.device or p.name == args.device)):
         idle = idle_power(device_dir, meter)
         for meta in sorted(device_dir.glob("*/*/meta.json")):
             if meta.parent.parent.name in ("idle", "accuracy"):
+                continue
+            m = json.loads(meta.read_text(encoding="utf-8"))
+            if not current_model(m["variant"], m.get("manifest"), manifest):
+                dropped.append(meta.parent)
                 continue
             row, total = per_run(meta.parent, idle, meter)
             if row.pop("kind") == "stability":  # not a repetition: kept out of the medians
@@ -298,13 +319,19 @@ def main():
                 continue
             rows.append(row)
             samples.setdefault(row["device"], {}).setdefault(row["variant"], []).extend(total)
-            labels[row["device"]] = json.loads(meta.read_text())["config"].get("label")
+            labels[row["device"]] = m["config"].get("label")
     if long_runs:
         pd.DataFrame(long_runs).to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
-    acc = accuracy_table()
+    acc = accuracy_table(manifest, dropped)
+    if dropped:
+        print(f"skipped {len(dropped)} results made with another model file (sha256 != models/manifest.yaml): rerun them")
+        for d in dropped:
+            print("  ", d.relative_to(REPO))
     if not acc.empty:
         acc.to_csv(OUT / "accuracy.csv", index=False)
         print(acc.drop(columns="reference").to_string(index=False))
+    else:
+        (OUT / "accuracy.csv").unlink(missing_ok=True)  # an old table would look current
     if not rows:
         print("no runs yet under results/raw/")
         return
