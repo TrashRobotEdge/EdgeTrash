@@ -1,5 +1,9 @@
 """Classical baseline: red colour mask -> contours -> boxes. No model file.
-Thresholds come from backend_opts in models/manifest.yaml."""
+
+Thresholds come from backend_opts of hsv-red in models/manifest.yaml:
+- ranges: (h, s, v low, h, s, v high) pairs. OpenCV hue is 0-180 and red wraps around 0, hence two.
+- min_area: contours smaller than this (px) are noise.
+"""
 
 import cv2
 import numpy as np
@@ -8,7 +12,7 @@ import numpy as np
 class Backend:
     layout, dtype = "bgr", "uint8"
 
-    def __init__(self, path=None, ranges=((0, 120, 70, 10, 255, 255), (170, 120, 70, 180, 255, 255)), min_area: int = 400):
+    def __init__(self, path, ranges, min_area: int):
         self.ranges = [(np.array(r[:3]), np.array(r[3:])) for r in ranges]
         self.min_area = min_area
 
