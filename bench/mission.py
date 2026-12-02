@@ -190,7 +190,10 @@ def main():
     print(req[["requirement", "value", "unit"]].to_string(index=False, float_format="%.2f"))
     summary_csv = REPO / "results" / "summary.csv"
     if summary_csv.exists():
-        configs = check_configs(m, req, pd.read_csv(summary_csv), args.device)
+        summary = pd.read_csv(summary_csv)
+        if "rate_hz" not in summary:
+            raise SystemExit(f"{summary_csv.relative_to(REPO)} is older than paced runs: run python bench/analyze.py first")
+        configs = check_configs(m, req, summary, args.device)
         configs.insert(0, "dry_run", args.device is not None)  # a VM stands in for every device: code check, not a result
         configs.to_csv(OUT / "configs.csv", index=False, float_format="%.3f")
         print(configs.drop(columns=["dry_run", "range"], errors="ignore").to_string(index=False, float_format="%.1f"))
