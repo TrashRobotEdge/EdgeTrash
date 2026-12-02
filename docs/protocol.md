@@ -67,7 +67,7 @@ With the detector in the loop, **rate is the binding requirement**: at 7.5 Hz a 
 
 ## 2. Workload (p.12–13, p.24)
 - **Models:** the D6 architectures fine-tuned on our dataset. COCO-pretrained weights are only the starting point. Vendor pre-compiled files (Hailo zoo `.hef`) are a **reference**, never a result about our models.
-- **Weights don't change speed, only accuracy.** The pipeline is built and debugged now with COCO weights (the "dry run", `results/raw/vm/`). Our weights drop in later with no code change.
+- **Weights change accuracy, and some of the speed.** The network's compute doesn't depend on the weights, but post-processing, Hailo's host-side NMS and HSV scale with the number of detections (`n_dets` in `frames.csv`). COCO frames hold many objects, ours one or two: COCO makes those stages look slower than they will be. The pipeline is built and debugged now with COCO weights (the "dry run", `results/raw/vm/`), then rerun on our frames (#64).
 - **Accuracy set:** our test split (file list + checksums in `data/splits/`), with **negatives** (no can, red objects that aren't cans). Slices for robustness: low light, partly hidden (R5). Dry run: 500 fixed COCO val2017 images (`data/splits/coco-eval.txt`, seed 0).
 - **Calibration set:** disjoint from test (p.13). Dry run: 200 other COCO images (`coco-calib.txt`).
 - **Replayed frames (L1):** the same fixed list on every device (p.13). Dry run: 100 COCO images (`coco-bench.txt`). Then: frames captured with our OAK.
@@ -95,7 +95,8 @@ Hailo and OAK accept one precision each, so "precision" and "device" are partly 
 **Hailo NMS runs on the Pi's CPU, not on the chip.** The zoo recipes we compile with say `nms_postprocess(..., engine=cpu)`: HailoRT does the NMS on the host, inside our `infer_ms` (p.19, p.35: no hidden CPU fallback). The `.hef` also drops boxes scoring under 0.2 (`nms_scores_th` in the manifest), so its mAP is compared with the FP32 reference **scored at 0.2 too** (`accuracy.py` reads it from the manifest; `analyze.py` matches the reference by min score). Checked per `.hef` on class day: `hailortcli parse-hef` output saved next to the results. Our `.hef` is optimization level 0, 64 calibration images: [ADR 0002](decisions/0002-hailo-calibration.md).
 
 ## 4. Metrics (p.7–9, p.25)
-- **L1 pipeline latency** (`bench/run.py`): timer start = frame decoded in RAM, timer stop = detections in frame pixels after NMS. Three stages timed with `time.perf_counter`: pre-processing, inference (includes host↔accelerator transfer for Hailo/OAK, p.6, and Hailo's host-side NMS, §3), post-processing. No camera, so this is not end-to-end (p.9).
+- **L1 pipeline latency** (`bench/run.py`): timer start = frame decoded in RAM, timer stop = detections in frame pixels after NMS. Three stages timed with `time.perf_counter`: pre-processing, inference (includes host↔accelerator transfer for Hailo/OAK, p.6, and Hailo's host-side NMS, §3), post-processing. No camera, so this is not end-to-end (p.9). **OAK replay uploads every frame over USB**, which the robot config "detector on the OAK" never does: its honest number is the live run (below).
+- **L1 live** (`run.py --live`, to build: #62–#63): timer start = the camera's capture timestamp, same stop. The same start for the three robot configs (D12), so they compare (p.28: "time the transfer separately", p.36: "live camera for the sensor stage").
 - **L2 end-to-end latency** (TrashLocalisation): image `header.stamp` → `cmd_vel` published, on the robot config, no sim time.
 - **Percentiles:** p50, p95, p99 per run (p.34). Never the mean alone (p.35).
 - **Throughput:** single stream, no overlap, so FPS = frames / steady time ≈ 1 / latency (p.9).
@@ -115,10 +116,10 @@ Hailo and OAK accept one precision each, so "precision" and "device" are partly 
 ## 6. Measure (p.29–30)
 Per device: `python bench/sweep.py --config bench/configs/<device>.yaml`.
 1. **Idle** ≥ 60 s, nothing running → P_idle.
-2. Each variant in a **fresh process**: load (timed), **50 warm-up frames** (kept in the CSV, flagged, excluded from stats), then **≥ 60 s and ≥ 300 frames** steady. Every frame kept.
+2. Each variant in a **fresh process**: load (timed), **50 warm-up frames** (kept in the CSV, flagged, excluded from stats), then **≥ 60 s and ≥ 300 frames** steady. Every frame kept. Flat-out for latency / FPS, **and paced at R1** (`--rate`) for power, CPU and latency at the robot's load (p.36 "camera-paced").
 3. **5 repetitions**, variants **interleaved** in a new random order each repetition (seed = rep), 10 s cool-down between runs (p.28, p.31).
-4. Accuracy of each variant on its device: `python bench/accuracy.py --device <device> --variant <v> ...` (p.31 "verify outputs on target").
-5. Stability (R8): one 30–60 min run of the chosen config: `python bench/run.py --config … --variant <v> --duration-s 1800`. Kept out of the rep medians; `analyze.py` writes `results/stability.csv` (p95 first vs last 5 min, throttling).
+4. Accuracy of each variant on its device: `python bench/accuracy.py --device <device> --variant <v> ...` (p.31 "verify outputs on target"). Hailo and OAK: every variant. CPU runtimes: the VM's result stands for the Pis **except for the shortlist** (the configs that pass R1/R2), re-measured on the Pi they'd run on: ARM and x86 kernels can differ, INT8 most.
+5. Stability (R8): one **60 min** run of the chosen config, **paced at R1** (the robot's real load, D3): `python bench/run.py --config … --variant <v> --rate <R1> --duration-s 3600`. Kept out of the rep medians; `analyze.py` writes `results/stability.csv` (p95 first vs last 5 min, throttling).
 
 ## 7. Analyze (p.31, p.34)
 `python bench/analyze.py` regenerates everything from `results/raw/`:
@@ -128,7 +129,7 @@ Per device: `python bench/sweep.py --config bench/configs/<device>.yaml`.
 - Abacus read backwards (p.22): `python bench/mission.py` (§1.5), from `results/summary.csv` (sight distance from `results/accuracy.csv` once #60 is in).
 
 ## 8. Report (p.35, p.37)
-Repository = the reproducibility package: code, configs, raw logs, one command per step (README). Every `meta.json` records commit, command, OS, kernel, board, governor, runtime versions and the model's manifest entry (checksum + the command that built it). Threats to validity go in the report: replayed frames vs camera, VM dry run ≠ device results, confounded precision/device on Hailo/OAK, COCO vs our data.
+Repository = the reproducibility package: code, configs, raw logs, one command per step (README). Every `meta.json` records commit, command, OS, kernel, board, governor, runtime versions and the model's manifest entry (checksum + the command that built it). Threats to validity go in the report: replayed frames vs camera (OAK replay adds a USB upload), VM dry run ≠ device results, confounded precision/device on Hailo/OAK, COCO vs our data (object count changes post-processing time), sim mission ≠ real detector recall.
 
 ---
 
