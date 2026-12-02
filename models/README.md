@@ -2,7 +2,7 @@
 
 **No model files in git.** They live in `models/files/` (ignored). Each one is listed in `manifest.yaml` (in git) with its SHA-256, size, settings, tool versions and **the exact command that built it**. `edgetrash` refuses to load a file whose checksum doesn't match. To move files to a Pi: `setup/bundle.sh` ([setup/README.md](../setup/README.md)).
 
-**Download** (no need to rebuild): `bash models/fetch.sh` gets every file in `manifest.yaml` from release `models-v2`. Rebuilt a model? Publish a new release and bump `TAG` in `fetch.sh`. Release `models-v1` = `yolov8n-coco-640-fp32-onnx` only, used by TrashLocalisation.
+**Download** (no need to rebuild): `bash models/fetch.sh` gets every file in `manifest.yaml` from release `models-v2`, `bash models/fetch.sh FILE...` only those (TrashLocalisation's setup does this). Files already there with the right checksum are skipped. Rebuilt a model? Publish a new release and bump `TAG` in `fetch.sh`.
 
 Variant name = `<arch>-<weights>-<input size>-<precision>-<runtime>`, e.g. `yolov8n-coco-640-int8-tflite`. `weights` = `coco` (pretrained), `zoo` (vendor file), our tag (e.g. `cans`), `_p<N>` = N % of MACs pruned.
 
