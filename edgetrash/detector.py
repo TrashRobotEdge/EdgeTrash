@@ -89,7 +89,7 @@ def load_variant(name: str, conf=0.25, iou=0.45, max_det=300, manifest=MANIFEST,
     if v.get("file"):
         path = Path(model_dir) / v["file"]
         if not path.exists():
-            raise FileNotFoundError(f"{path} missing: on the VM build it (bash bench/dryrun.sh models), on a Pi copy it (setup/bundle.sh)")
+            raise FileNotFoundError(f"{path} missing: on the VM download it (bash models/fetch.sh), on a Pi copy it (setup/bundle.sh)")
         if v.get("sha256") and sha256(path) != v["sha256"]:
             raise ValueError(f"{path} checksum differs from manifest: wrong or corrupted file")
     head_opts = {"normalized": v.get("normalized_boxes", False)}

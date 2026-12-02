@@ -25,10 +25,11 @@ git clone https://github.com/TrashRobotEdge/EdgeTrash.git   # public: no GitHub 
 cd EdgeTrash
 bash setup/setup.sh --config vm-dev   # ~7 min. Say yes to the COCO download (1 GB). The smoke test fails here: no model files yet
 source .venv/bin/activate && unset PYTHONPATH   # every new shell. unset: a sourced ROS leaks its packages in and breaks pytest
-bash bench/dryrun.sh models    # ~20 min: builds every model file into models/files/ (or: bash models/fetch.sh, ~1 min)
-bash bench/dryrun.sh measure   # ~50 min: accuracy, latency, results/summary.csv, results/accuracy.csv, results/figures/
+bash models/fetch.sh           # ~1 min: every model file into models/files/ (release models-v2)
+bash bench/dryrun.sh measure   # ~30 min: accuracy, latency, results/summary.csv, results/accuracy.csv, results/figures/
 ```
-- ARM machine (e.g. a VM on an Apple Silicon Mac): setup downloads the prebuilt models itself, skip `dryrun.sh models`. Building them needs x86_64.
+- Checking a code change? `python bench/smoke.py --config bench/configs/vm-dev.yaml` runs every variant on a few frames. Run `measure` only when you need the tables and figures again: it reruns accuracy only for models or inputs that changed.
+- Changed how a model is built? `bash bench/dryrun.sh models` (~20 min, x86_64 only: litert-torch has no ARM wheels) rebuilds every file, then publish a new release ([models/README.md](models/README.md)).
 - Ubuntu has no `python` command, only `python3`. Inside the venv, `python` works.
 - Ubuntu 24.04 host: use the 22.04 VM. ROS Humble and the Hailo compiler (Python 3.10) need 22.04.
 - Pis (USB bundle, class-day runbook) and the Hailo compiler: [setup/README.md](setup/README.md).
