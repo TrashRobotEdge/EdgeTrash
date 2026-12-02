@@ -23,16 +23,16 @@ from analyze import INK, MUTED, SERIES, plt, title
 from meta import REPO
 
 OUT = REPO / "results" / "mission"
-STATUS = "Estimates from bench/mission.yaml (team draft 02/12), not measurements"
+MISSION = REPO / "bench" / "mission.yaml"
 
 
-def load(path: Path = REPO / "bench" / "mission.yaml") -> dict:
+def load(path: Path = MISSION) -> dict:
     """{name: value} for every input. Sections are only for reading the file: names are unique."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     return {name: entry["value"] for key, section in raw.items() if key != "robot_configs" for name, entry in section.items()}
 
 
-def robot_configs(path: Path = REPO / "bench" / "mission.yaml") -> dict:
+def robot_configs(path: Path = MISSION) -> dict:
     """{robot config: (device, candidate variants)} from the device configs it points at."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))["robot_configs"]
     out = {}
@@ -40,6 +40,14 @@ def robot_configs(path: Path = REPO / "bench" / "mission.yaml") -> dict:
         cfg = yaml.safe_load((REPO / cfg_path).read_text(encoding="utf-8"))
         out[name] = (cfg["device"], cfg["variants"])
     return out
+
+
+def inputs_note(path: Path = MISSION) -> str:
+    """Figure subtitle: how many inputs are decided, estimates or still to measure."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    statuses = [entry["status"] for key, section in raw.items() if key != "robot_configs" for entry in section.values()]
+    counts = ", ".join(f"{statuses.count(s)} {s}" for s in ("decided", "estimate", "to measure") if s in statuses)
+    return f"Inputs: {counts} ({path.relative_to(REPO)})"
 
 
 def sweep_min(area_m2: float, m: dict) -> float:
@@ -93,7 +101,7 @@ def fig_range(m: dict, r1: float):
     ax.annotate(f"R1: f ≥ {r1:g} Hz", (r1, ax.get_ylim()[1]), xytext=(4, -12), textcoords="offset points", color=MUTED)
     ax.set(xlabel="detector rate (Hz)", ylabel="sight distance needed (m)")
     note = f"edge can seen {m['frames_in_view']}× at {m['v_max']} m/s, {m['hfov_deg']}° HFOV, {m['lane_width']} m lanes"
-    title(ax, "Sight distance needed vs detector rate", f"{note}. Estimates (mission.yaml)")
+    title(ax, "Sight distance needed vs detector rate", f"{note}. {inputs_note()}")
     fig.tight_layout()
     fig.savefig(OUT / "range.png")
     plt.close(fig)
@@ -159,7 +167,7 @@ def fig_time(table: pd.DataFrame, m: dict):
     ax.annotate(f"autonomy {m['autonomy_min']:g} min", (0, m["autonomy_min"]), xytext=(2, 4), textcoords="offset points", color=MUTED)
     ax.set(xlabel="cans on the floor", ylabel="mission time (min)", ylim=(0, None))
     ax.set_xlim(right=max(m["cans"]) * 1.12)  # room for the line labels
-    title(ax, "Mission time = sweep + cans × time per can", STATUS)
+    title(ax, "Mission time = sweep + cans × time per can", inputs_note())
     ax.legend(frameon=False, loc="lower right")
     fig.tight_layout()
     fig.savefig(OUT / "time.png")
