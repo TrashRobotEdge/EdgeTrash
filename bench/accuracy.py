@@ -60,7 +60,7 @@ def xyxy(b):
 
 
 def precision_recall(dets: list[dict], coco: COCO, image_ids: list[int], conf: float):
-    """Greedy one-to-one matching at IoU >= 0.5, all classes pooled (micro average)."""
+    """Greedy one-to-one matching at IoU >= 0.5, all classes pooled (micro average). Returns tp, fp, fn."""
     tp = fp = fn = 0
     by_image = {}
     for d in dets:
@@ -80,8 +80,7 @@ def precision_recall(dets: list[dict], coco: COCO, image_ids: list[int], conf: f
                 else:
                     fp += 1
             fn += int((~used).sum())
-    p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
-    return p, r, 2 * p * r / max(p + r, 1e-9)
+    return tp, fp, fn
 
 
 def main():
@@ -127,7 +126,9 @@ def main():
         ev = COCOeval(coco, coco.loadRes(results) if results else COCO(), "bbox")
         ev.params.imgIds = image_ids
         ev.evaluate(), ev.accumulate(), ev.summarize()
-    p, r, f1 = precision_recall(results, coco, image_ids, args.conf)
+    tp, fp, fn = precision_recall(results, coco, image_ids, args.conf)
+    p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
+    f1 = 2 * p * r / max(p + r, 1e-9)
     out = {
         "variant": args.variant,
         "split": str(args.split),
@@ -136,6 +137,9 @@ def main():
         **inputs,
         "map50_95": round(float(ev.stats[0]), 4),
         "map50": round(float(ev.stats[1]), 4),
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
         "precision": round(p, 4),
         "recall": round(r, 4),
         "f1": round(f1, 4),
