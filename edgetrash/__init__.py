@@ -12,5 +12,4 @@ trash_detector ROS node, so what we measure is what runs on the robot.
 
 from edgetrash.detector import Detection, Detector, load_variant
 
-__version__ = "0.1.0"
 __all__ = ["Detection", "Detector", "load_variant"]

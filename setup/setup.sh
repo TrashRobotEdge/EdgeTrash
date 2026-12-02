@@ -113,7 +113,7 @@ pi5_hailo() {
   apt_install python3-dev dkms hailo-all
   # HailoRT version is a fixed factor (protocol): a routine apt upgrade must not move it
   $SUDO apt-mark hold hailort python3-hailort hailort-pcie-driver >/dev/null && ok "apt: HailoRT held at $(dpkg-query -W -f='${Version}' hailort)" ||
-    warn "apt-mark hold failed: package names unverified, check dpkg -l | grep hailo and fix setup.sh"
+    warn "apt-mark hold failed: check dpkg -l | grep hailo and fix the package names in setup.sh"
   hailortcli fw-control identify &>/dev/null || die "Hailo not answering. First install needs a reboot: sudo reboot, then re-run this script"
   ok "hailo: $(hailortcli fw-control identify | grep -i -E 'firmware version|device architecture' | tr -s ' ' | paste -sd' ')"
   echo "  PCIe link (recorded, not changed: docs/protocol.md step 5): $($SUDO lspci -vv 2>/dev/null | grep -A40 -i hailo | grep -m1 LnkSta: | xargs || echo unknown)"
