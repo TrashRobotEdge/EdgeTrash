@@ -2,6 +2,7 @@ device: vm
 label: "Pipeline dry run on the VM (COCO weights, 30 s x 3 reps): checks the code, not a device result"
 duration_s: 30                       # protocol.yaml: 60. Dry run only (see label)
 reps: 3                              # protocol.yaml: 5
+cooldown_s: 0                        # protocol.yaml: 10. It lets a board cool (Benchmarking p.28): a VM has nothing to cool
 variants:
   - yolov8n-coco-640-fp32-onnx
   - yolov8n-coco-640-int8-onnx
