@@ -32,31 +32,25 @@ The professor (02/12): requirements come from a **mission**, then the benchmark 
 - Max speed **0.15 m/s** (professor). Perception is sized at 0.15 (fewest frames per can), mission time at 0.10 (longest mission): both worst cases.
 
 ### 1.2 Robot → mission time (`results/mission/time.csv`, `time.png`)
-T = X + N·Y. X = sweep + return home, Y = time per can (leave the lane, approach, stop 10 s, come back). Formulas in `mission.py`, all inputs estimates:
+T = X + N·Y. X = sweep + return home, Y = time per can (leave the lane, approach, stop 10 s, come back). Formulas in `mission.py`, all inputs estimates. Per surface, `time.csv` gives X, Y and the max cans in 60 min = ⌊(60 − X) / Y⌋.
 
-| Surface | X | Y | Max cans in 60 min |
-|---|---|---|---|
-| 9 m² | 3.0 min | 0.57 min | 99 |
-| 36 m² | 8.7 min | 0.57 min | 89 |
-| 100 m² | 21.4 min | 0.57 min | 67 |
-
-X matches the team's hand estimates (3 / 9 / 22 min). Past "max cans" the battery runs out first: that's the intended break point of the sim matrix. The sim (TrashLocalisation #72–#75) checks this model; it can't check detector recall (rendered cans aren't our cans).
+Check: X should stay close to the team's hand estimates (3 / 9 / 22 min). Past "max cans" the battery runs out first: that's the intended break point of the sim matrix. The sim (TrashLocalisation #72–#75) checks this model; it can't check detector recall (rendered cans aren't our cans).
 
 ### 1.3 Perception requirements (`results/mission/requirements.csv`, `range.png`)
-| Req | Requirement | Formula | Value (estimates) | Metric | Dimension (p.23) |
+| Req | Requirement | Formula | Value | Metric | Dimension (p.23) |
 |---|---|---|---|---|---|
-| R1 | Decide often enough | f ≥ v_max / d (D1) | **7.5 Hz** | sustained FPS, paced runs at R1 (`run.py --rate`) | real-time |
-| R2 | Decide before the stop margin | p95 ≤ margin / v_max (D2) | **333 ms** | latency p95 / p99 **at the robot's rate** (a paced p95 can be far above flat-out) | real-time |
+| R1 | Decide often enough | f ≥ v_max / d (D1) | `requirements.csv` | sustained FPS, paced runs at R1 (`run.py --rate`) | real-time |
+| R2 | Decide before the stop margin | p95 ≤ margin / v_max (D2) | `requirements.csv` | latency p95 / p99 **at the robot's rate** (a paced p95 can be far above flat-out) | real-time |
 | R3 | Leave the Pi 4 for ROS + drivers | **to decide** after measuring ROS alone | | CPU % at R1 on the robot config | integration |
 | R4 | Last the mission | autonomy = E_battery / (P_rest + P_perception at R1) ≥ 60 min | E_battery ≈ 20 Wh (**check the label**), P_rest **to measure** (TrashLocalisation #76) | W at R1 (meter, point B), minutes per config | energy |
 | R5 | Pick ≥ 95 %, ≤ 1 false pickup per run | recall lower bound ≥ target (D5); FP per 1000 negatives × frames per run ≤ 1 | **to measure** | P, R with Wilson 95 % bounds, mAP, FP per 1000 negatives, **on the device output** (p.8, p.31) | quality |
 | R6 | Still see the can at the stop | detected **and** valid depth down to 0.3 m (`stop_dist`) | OAK min depth, VFOV at camera height: **to check** (#5) | recall in the nearest distance bin | functional |
-| R7 | See a can at the lane edge long enough | r ≥ hypot(k·v_max/f + y/tan(HFOV/2), y), y = w/2, k = 3 frames | **1.05 m at R1** (1.41 m at 1 Hz, 1.20 m at 2 Hz) | recall per distance bin, per input size | functional |
+| R7 | See a can at the lane edge long enough | r ≥ hypot(k·v_max/f + y/tan(HFOV/2), y), y = w/2, k = 3 frames | `requirements.csv`: at R1 and at 1 / 2 / 5 Hz | recall per distance bin, per input size | functional |
 | R8 | Don't crash, don't drift | 60 min run, **paced at R1**, on the robot config | | crashes, p95 drift, throttling | stability (p.8) |
 | R9 | Stay cool enough | 0–50 °C is a **datasheet limit**, we can't test it | | temperature + throttling at R1 | thermal |
 | R10 | Cost per config | the three D12 configs: **to fill** from the spec sheets (#2, #3, #5) | | € per config | cost |
 
-With the detector in the loop, **rate is the binding requirement**: at 7.5 Hz a 1.05 m sight distance is enough, and range only binds if a config can't reach R1. HFOV is the sim's 60° until #5 gives the real OAK's.
+With the detector in the loop, **rate is the binding requirement**: R7 grows as the rate drops (`range.png`), so range only binds if a config can't reach R1. HFOV is the sim's 60° until #5 gives the real OAK's.
 
 ### 1.4 Model and dataset
 - **Model:** must reach R1 and R2 on the robot config at its rate, and recall at R7's distance. Input size (320 vs 640) trades rate against range: it's the main factor to vary (§3).
