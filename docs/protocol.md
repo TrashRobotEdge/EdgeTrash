@@ -4,35 +4,66 @@
 > Rule: every number is **derived** (formula shown), **measured** (command + results file), or marked **to decide** / **to measure**.
 > Slide refs: "p.N" = `edge-ai-labs/Benchmarking.pdf`, "EA1 p.N" = `EA1-edge_ai_intro.pdf`, "AS1 p.N" = `AS1-autonomous_systems_introduction.pdf`.
 
-## Open decisions (the team decides, then we fill the numbers below)
+## Open decisions (the team decides in #7, then `bench/mission.yaml` and the numbers below follow)
 | # | Decision | Proposal | Because |
 |---|---|---|---|
-| D1 | **d** = max distance the robot moves between two decisions | 2 cm | Sets the decision rate (R1). Pick it from the approach precision we need |
-| D2 | **Stop margin** = distance at which the robot must have decided | 5 cm | Sets the latency budget (R2) |
-| D3 | **Runtime** on one battery | 1 h (draft) | Sets the perception power budget (R4) |
-| D4 | Quality gate | mAP@0.5:0.95 drop ≤ **1 point** vs FP32 | p.31 "e.g. > 1 % drop". Points, not relative %: say it explicitly |
-| D5 | Precision / recall targets | keep **95 %** as a *target*, not a pass/fail | Nano models on a few hundred images may not reach it. The abacus shows which configs do |
+| D1 | **Decision step** = max distance driven between two decisions | 2 cm (estimate) | Sets R1. With the detector in the loop, every move uses a fresh detection |
+| D2 | **Stop margin** = distance at which the robot must have decided | 5 cm (estimate) | Sets R2 |
+| D3 | Autonomy on one battery | **60 min (decided)** | Mission requirement (professor 02/12: battery autonomy is hard) |
+| D4 | Quality gate | mAP@0.5:0.95 drop ≤ **1 point** vs FP32 | p.31 "e.g. > 1 % drop". Points, not relative % |
+| D5 | Recall target | from the mission: ≥ 95 % of cans picked. Pass = Wilson 95 % **lower bound** ≥ target | A point estimate on a few hundred cans can't prove 95 % (p.31: ± 95 % CI) |
 | D6 | Architectures (issue #11) | YOLOv8n, YOLO11n, YOLOv5nu + SSDLite-MobileNetV3 | All fine-tuned on our cans. Same Ultralytics training for 3, a different family for the 4th (p.24) |
-| D7 | Dataset size | 300–500 labelled images + negatives | 4 models chasing 95 % need more than 150 images |
-| D8 | Hailo PCIe link | leave the default, record it | Gen 2 vs Gen 3 changes results (p.19, p.28): if we change it, it becomes a fixed factor written here |
+| D7 | Dataset size | ≥ 400 test can **instances** (± 3 pts at 90 % recall), more around 1–1.5 m, ≥ 200 negative frames | Sets the width of the recall bounds (D5) and of each distance bin (R7) |
+| D8 | Hailo PCIe link | leave the default, record it | Gen 2 vs Gen 3 changes results (p.19, p.28) |
 | D9 | Colour vs grayscale | second priority, only if time | Costs one fine-tune per model |
 | D10 | One OS on both Pis | Raspberry Pi OS Trixie | [ADR 0001](decisions/0001-one-os-raspberry-pi-os.md) (proposed, 3 checks pending) |
+| D11 | Approach strategy | **detector in the control loop** (decided 02/12) | TrashLocalisation ADR 0005 (#68) writes the team's because. Makes rate, latency and min range hard requirements |
+| D12 | Robot configs compared | **Pi4 + detector on the OAK · Pi4 + CPU · Pi5 + Hailo** (decided 02/12) | The three ways our hardware can run the detector on the robot |
 
-## 1. Goal: requirements → abacus axes (p.22–23)
-We produce abacuses that link a config (model × optimisation × device) to latency, energy, accuracy and cost. We read them backwards: start from the robot's requirements and list the configs that fit (p.22).
+## 1. Goal: from the mission to the abacus axes (p.22–23)
+The professor (02/12): requirements come from a **mission**, then the benchmark follows. We read the abacus backwards: start from the mission, derive what the detector must do, list the configs that do it (p.22).
 
-| Req | Requirement (from the robot) | Value | Metric | Dimension (p.23) |
-|---|---|---|---|---|
-| R1 | Decide often enough: at most **d** moved between decisions | f ≥ v / d. TB3 Burger max speed v = 0.22 m/s ([ROBOTIS spec](https://emanual.robotis.com/docs/en/platform/turtlebot3/features/)). With d = 2 cm (D1): **f ≥ 11 Hz** | sustained FPS | real-time |
-| R2 | Decide before the stop margin | latency ≤ margin / v. With 5 cm (D2): **≤ 227 ms**. The draft's 500 ms = 11 cm travelled at full speed | pipeline latency **p95** and p99 | real-time |
-| R3 | Leave the Pi 4 for ROS + drivers | **to decide** after measuring ROS alone | CPU % on the robot config | integration |
-| R4 | Run **1 h** (D3) on one battery | P_perception ≤ E_battery / 1 h − P_robot. Retailer listing (not ROBOTIS): 11.1 V × 1.8 Ah ≈ 20 Wh, **check our battery label**; P_robot **to measure** | idle W, active W, **mJ / inference** | energy |
-| R5 | Few missed cans, few false cans | targets 95 % P / 95 % R (D5), gate D4 | P, R, F1 at the operating threshold, mAP@0.5, mAP@0.5:0.95, **measured on the device output** (p.8, p.31) | quality |
-| R6 | See the can before the camera can't | min distance > 10 cm (draft). OAK-D Pro depth min range: **to check** in its spec sheet (#5) | recall vs distance | functional |
-| R7 | See the can early | max distance **to measure** | recall vs distance, per input size | functional |
-| R8 | Don't crash, don't drift | 30–60 min continuous run | crashes, p95 drift, throttling flags | stability (p.8) |
-| R9 | Stay cool enough | 0–50 °C is a **datasheet limit**, we can't test it | temperature + throttling under sustained load at room temperature (p.7, p.28) | thermal |
-| R10 | Cost per config | Pi4 + OAK · Pi5 + Hailo · Pi5 + OAK: **to fill** from the spec sheets (#2, #3, #5) | € per config, not total | cost |
+**Chain:** mission → robot (time, speed) → perception (rate, latency, range) → model + dataset → benchmark axes. Every input is in `bench/mission.yaml` with its source and status (decided / estimate / to measure). `python bench/mission.py` computes everything below into `results/mission/`.
+
+### 1.1 Mission
+- One full sweep of an open floor (no obstacles) in lanes 1 m apart, at 0.10 m/s. Approach each can and stop **10 s** in front of it = a pickup (no claw).
+- Surfaces: sim 9 / 36 / 100 m², real 36 m² (classroom). Cans: sim 0/1/5/10/20/50/100, 3 placements each; real 0/1/5.
+- Success: **≥ 95 %** of cans picked over all runs, **≤ 1 false pickup** per run, within the **60 min** autonomy (D3).
+- Max speed **0.15 m/s** (professor). Perception is sized at 0.15 (fewest frames per can), mission time at 0.10 (longest mission): both worst cases.
+
+### 1.2 Robot → mission time (`results/mission/time.csv`, `time.png`)
+T = X + N·Y. X = sweep + return home, Y = time per can (leave the lane, approach, stop 10 s, come back). Formulas in `mission.py`, all inputs estimates:
+
+| Surface | X | Y | Max cans in 60 min |
+|---|---|---|---|
+| 9 m² | 3.0 min | 0.57 min | 99 |
+| 36 m² | 8.7 min | 0.57 min | 89 |
+| 100 m² | 21.4 min | 0.57 min | 67 |
+
+X matches the team's hand estimates (3 / 9 / 22 min). Past "max cans" the battery runs out first: that's the intended break point of the sim matrix. The sim (TrashLocalisation #72–#75) checks this model; it can't check detector recall (rendered cans aren't our cans).
+
+### 1.3 Perception requirements (`results/mission/requirements.csv`, `range.png`)
+| Req | Requirement | Formula | Value (estimates) | Metric | Dimension (p.23) |
+|---|---|---|---|---|---|
+| R1 | Decide often enough | f ≥ v_max / d (D1) | **7.5 Hz** | sustained FPS, paced runs at R1 (`run.py --rate`) | real-time |
+| R2 | Decide before the stop margin | p95 ≤ margin / v_max (D2) | **333 ms** | latency p95 / p99 **at the robot's rate** (a paced p95 can be far above flat-out) | real-time |
+| R3 | Leave the Pi 4 for ROS + drivers | **to decide** after measuring ROS alone | | CPU % at R1 on the robot config | integration |
+| R4 | Last the mission | autonomy = E_battery / (P_rest + P_perception at R1) ≥ 60 min | E_battery ≈ 20 Wh (**check the label**), P_rest **to measure** (TrashLocalisation #76) | W at R1 (meter, point B), minutes per config | energy |
+| R5 | Pick ≥ 95 %, ≤ 1 false pickup per run | recall lower bound ≥ target (D5); FP per 1000 negatives × frames per run ≤ 1 | **to measure** | P, R with Wilson 95 % bounds, mAP, FP per 1000 negatives, **on the device output** (p.8, p.31) | quality |
+| R6 | Still see the can at the stop | detected **and** valid depth down to 0.3 m (`stop_dist`) | OAK min depth, VFOV at camera height: **to check** (#5) | recall in the nearest distance bin | functional |
+| R7 | See a can at the lane edge long enough | r ≥ hypot(k·v_max/f + y/tan(HFOV/2), y), y = w/2, k = 3 frames | **1.05 m at R1** (1.41 m at 1 Hz, 1.20 m at 2 Hz) | recall per distance bin, per input size | functional |
+| R8 | Don't crash, don't drift | 60 min run, **paced at R1**, on the robot config | | crashes, p95 drift, throttling | stability (p.8) |
+| R9 | Stay cool enough | 0–50 °C is a **datasheet limit**, we can't test it | | temperature + throttling at R1 | thermal |
+| R10 | Cost per config | the three D12 configs: **to fill** from the spec sheets (#2, #3, #5) | | € per config | cost |
+
+With the detector in the loop, **rate is the binding requirement**: at 7.5 Hz a 1.05 m sight distance is enough, and range only binds if a config can't reach R1. HFOV is the sim's 60° until #5 gives the real OAK's.
+
+### 1.4 Model and dataset
+- **Model:** must reach R1 and R2 on the robot config at its rate, and recall at R7's distance. Input size (320 vs 640) trades rate against range: it's the main factor to vary (§3).
+- **Dataset** (`data/README.md`): distance bins from tape marks, robot camera height, classroom floor and light, ≥ 400 test can instances (D7), negatives (red objects, empty floor) for the false-pickup rate.
+
+### 1.5 Read backwards
+`python bench/mission.py` → `results/mission/configs.csv`: per robot config and variant, R1 / R2 pass or fail and autonomy in minutes, from `results/summary.csv`. Sight distance joins it once recall per distance exists (#58, #60).
 
 ## 2. Workload (p.12–13, p.24)
 - **Models:** the D6 architectures fine-tuned on our dataset. COCO-pretrained weights are only the starting point. Vendor pre-compiled files (Hailo zoo `.hef`) are a **reference**, never a result about our models.
@@ -94,7 +125,7 @@ Per device: `python bench/sweep.py --config bench/configs/<device>.yaml`.
 - Per config: **median over the 5 repetitions** of each run's p50 / p95 / p99, FPS, power (average and peak, p.7, p.25) and energy, with the **IQR** (p.31).
 - **Quality gate** D4 applied in `results/accuracy.csv`; configs below it are flagged, not hidden.
 - Figures: latency **CDF**, **box plots**, stage breakdown, **Pareto** front accuracy × latency (and × energy once measured).
-- Abacus read backwards (p.22): configs meeting R1, R2, R4, R5.
+- Abacus read backwards (p.22): `python bench/mission.py` (§1.5), from `results/summary.csv` (sight distance from `results/accuracy.csv` once #60 is in).
 
 ## 8. Report (p.35, p.37)
 Repository = the reproducibility package: code, configs, raw logs, one command per step (README). Every `meta.json` records commit, command, OS, kernel, board, governor, runtime versions and the model's manifest entry (checksum + the command that built it). Threats to validity go in the report: replayed frames vs camera, VM dry run ≠ device results, confounded precision/device on Hailo/OAK, COCO vs our data.
