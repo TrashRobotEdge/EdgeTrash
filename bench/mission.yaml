@@ -16,3 +16,9 @@ robot:
   pickup_s: {value: 10, unit: s, source: "team 02/12: stop 10 s in front of the can = pickup", status: decided}
   approach_m: {value: 0.7, unit: m, source: "detected at ~1 m, stops at 0.3 m (approach.yaml stop_dist)", status: estimate}
   turn_per_can_rad: {value: 3.14, unit: rad, source: "guess between reversing back to the lane (~1 rad) and turning round (~2 pi)", status: estimate}
+
+perception:  # detector in the loop (TrashLocalisation ADR, #68): rate, latency and range are hard requirements
+  hfov_deg: {value: 60, unit: deg, source: "sim camera (TrashLocalisation localizer.yaml hfov 1.047 rad); real OAK: EdgeTrash #5", status: estimate}
+  frames_in_view: {value: 3, source: "detections needed on a can at the lane edge before it leaves the view", status: estimate}
+  decision_step_m: {value: 0.02, unit: m, source: "D1: max distance moved between two decisions (protocol.md)", status: estimate}
+  stop_margin_m: {value: 0.05, unit: m, source: "D2: distance at which the robot must have decided (protocol.md)", status: estimate}

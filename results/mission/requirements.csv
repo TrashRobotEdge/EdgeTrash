@@ -1,0 +1,7 @@
+requirement,value,unit,formula
+R1 decision rate,7.500,Hz,v_max / decision_step
+R2 latency p95,333.333,ms,stop_margin / v_max
+R7 sight distance at R1,1.052,m,"hypot(k v_max / f + y / tan(HFOV/2), y), y = w/2"
+R7 sight distance at 1 Hz,1.408,m,"same, other rates"
+R7 sight distance at 2 Hz,1.200,m,"same, other rates"
+R7 sight distance at 5 Hz,1.079,m,"same, other rates"

@@ -3,8 +3,9 @@
     python bench/mission.py
 
 Reads bench/mission.yaml (every input with its source and status). Writes results/mission/:
-time.csv (per surface: sweep time X, time per can Y, max cans before the autonomy limit, mission time per can count)
-and time.png (mission time vs cans, one line per surface, with the autonomy limit).
+- time.csv, time.png: per surface, sweep time X, time per can Y, max cans before the autonomy limit, mission time per can count
+- requirements.csv: what the detector must do (R1 rate, R2 latency, R7 sight distance), each with its formula
+- range.png: sight distance needed vs detector rate, the abacus a config is read against (p.22)
 """
 
 import math
@@ -41,6 +42,47 @@ def sweep_min(area_m2: float, m: dict) -> float:
 def per_can_min(m: dict) -> float:
     """Y: leave the lane, drive to the can, stop (= pickup), drive back to the lane point."""
     return (2 * m["approach_m"] / m["v_sweep"] + m["turn_per_can_rad"] / m["turn_rate"] + m["pickup_s"]) / 60
+
+
+def in_view_m(r: float, m: dict) -> float:
+    """How far the robot drives while a can at the lane edge (y = w/2 to the side) is in view, if the detector
+    sees up to r metres: from where it enters the range (forward sqrt(r² - y²)) to where it leaves the
+    side of the field of view (forward y / tan(HFOV/2))."""
+    y, half_fov = m["lane_width"] / 2, math.radians(m["hfov_deg"]) / 2
+    return max(0.0, math.sqrt(max(r**2 - y**2, 0.0)) - y / math.tan(half_fov))
+
+
+def range_needed_m(f_hz: float, m: dict) -> float:
+    """R7: range so that an edge can stays in view for frames_in_view decisions at v_max (inverse of in_view_m)."""
+    y, half_fov = m["lane_width"] / 2, math.radians(m["hfov_deg"]) / 2
+    forward = m["frames_in_view"] * m["v_max"] / f_hz + y / math.tan(half_fov)
+    return math.hypot(forward, y)
+
+
+def requirements(m: dict) -> pd.DataFrame:
+    r1 = m["v_max"] / m["decision_step_m"]  # at most decision_step_m driven between two decisions
+    rows = [
+        ("R1 decision rate", r1, "Hz", "v_max / decision_step"),
+        ("R2 latency p95", 1000 * m["stop_margin_m"] / m["v_max"], "ms", "stop_margin / v_max"),
+        ("R7 sight distance at R1", range_needed_m(r1, m), "m", "hypot(k v_max / f + y / tan(HFOV/2), y), y = w/2"),
+    ]
+    rows += [(f"R7 sight distance at {f:g} Hz", range_needed_m(f, m), "m", "same, other rates") for f in (1, 2, 5)]
+    return pd.DataFrame(rows, columns=["requirement", "value", "unit", "formula"])
+
+
+def fig_range(m: dict, r1: float):
+    """The abacus: a config (its rate, its measured range) must sit right of R1 and above the curve."""
+    f = np.linspace(0.5, 15, 200)
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.plot(f, [range_needed_m(x, m) for x in f], color=SERIES[0])
+    ax.axvline(r1, color=MUTED, linewidth=1, linestyle="--")
+    ax.annotate(f"R1: f ≥ {r1:g} Hz", (r1, ax.get_ylim()[1]), xytext=(4, -12), textcoords="offset points", color=MUTED)
+    ax.set(xlabel="detector rate (Hz)", ylabel="sight distance needed (m)")
+    note = f"edge can seen {m['frames_in_view']}× at {m['v_max']} m/s, {m['hfov_deg']}° HFOV, {m['lane_width']} m lanes"
+    title(ax, "Sight distance needed vs detector rate", f"{note}. Estimates (mission.yaml)")
+    fig.tight_layout()
+    fig.savefig(OUT / "range.png")
+    plt.close(fig)
 
 
 def time_table(m: dict) -> pd.DataFrame:
@@ -82,6 +124,10 @@ def main():
     table.to_csv(OUT / "time.csv", index=False, float_format="%.2f")
     fig_time(table, m)
     print(table[["surface_m2", "sweep_min", "per_can_min", "max_cans"]].to_string(index=False, float_format="%.1f"))
+    req = requirements(m)
+    req.to_csv(OUT / "requirements.csv", index=False, float_format="%.3f")
+    fig_range(m, req.value[0])
+    print(req[["requirement", "value", "unit"]].to_string(index=False, float_format="%.2f"))
     print(f"-> {OUT.relative_to(REPO)}")
 
 
