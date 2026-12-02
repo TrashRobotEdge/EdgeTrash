@@ -1,13 +1,17 @@
 """Mission -> requirements (docs/protocol.md §1; Benchmarking p.22-23: requirements define the abacus axes).
 
-    python bench/mission.py
+    python bench/mission.py               # robot configs checked on their own device's results
+    python bench/mission.py --device vm   # dry run: every config read from the VM's results (code check only)
 
 Reads bench/mission.yaml (every input with its source and status). Writes results/mission/:
 - time.csv, time.png: per surface, sweep time X, time per can Y, max cans before the autonomy limit, mission time per can count
 - requirements.csv: what the detector must do (R1 rate, R2 latency, R7 sight distance), each with its formula
 - range.png: sight distance needed vs detector rate, the abacus a config is read against (p.22)
+- configs.csv: the abacus read backwards: per robot config and variant, R1 / R2 pass or fail and autonomy minutes,
+  from results/summary.csv (run analyze.py first). Sight distance waits for recall per distance (#58).
 """
 
+import argparse
 import math
 from pathlib import Path
 
@@ -25,7 +29,17 @@ STATUS = "Estimates from bench/mission.yaml (team draft 02/12), not measurements
 def load(path: Path = REPO / "bench" / "mission.yaml") -> dict:
     """{name: value} for every input. Sections are only for reading the file: names are unique."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return {name: entry["value"] for section in raw.values() for name, entry in section.items()}
+    return {name: entry["value"] for key, section in raw.items() if key != "robot_configs" for name, entry in section.items()}
+
+
+def robot_configs(path: Path = REPO / "bench" / "mission.yaml") -> dict:
+    """{robot config: (device, candidate variants)} from the device configs it points at."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))["robot_configs"]
+    out = {}
+    for name, cfg_path in raw.items():
+        cfg = yaml.safe_load((REPO / cfg_path).read_text(encoding="utf-8"))
+        out[name] = (cfg["device"], cfg["variants"])
+    return out
 
 
 def sweep_min(area_m2: float, m: dict) -> float:
@@ -85,6 +99,41 @@ def fig_range(m: dict, r1: float):
     plt.close(fig)
 
 
+def check_configs(m: dict, req: pd.DataFrame, summary: pd.DataFrame, device: str | None) -> pd.DataFrame:
+    """Per robot config and variant: can it decide often enough (R1), fast enough (R2), and how long does the battery last?
+    Latency and power come from the run paced at R1 when there is one: that's the robot's load (a paced p95 can be
+    far above flat-out: caches and clocks go cold between frames). Else flat-out, said in the source column."""
+    r1, r2 = req.value[0], req.value[1]
+    rows = []
+    for robot, (dev, variants) in robot_configs().items():
+        dev = device or dev
+        for v in variants:
+            runs = summary[(summary.device == dev) & (summary.variant == v)]
+            flat, paced = runs[runs.rate_hz == 0], runs[np.isclose(runs.rate_hz, r1)]
+            if flat.empty:
+                rows.append({"robot_config": robot, "device": dev, "variant": v, "source": "no results"})
+                continue
+            load = paced.iloc[0] if len(paced) else flat.iloc[0]
+            watts = next((load[c] for c in ("meter_w", "pmic_w") if c in load and pd.notna(load[c])), math.nan)  # meter = reference (p.27)
+            rest = m["rest_w"] if m["rest_w"] is not None else math.nan
+            rows.append(
+                {
+                    "robot_config": robot,
+                    "device": dev,
+                    "variant": v,
+                    "source": f"paced {r1:g} Hz" if len(paced) else "flat-out",
+                    "fps_max": flat.fps.iloc[0],
+                    "r1_pass": flat.fps.iloc[0] >= r1,
+                    "p95_ms": load.p95_ms,
+                    "r2_pass": load.p95_ms <= r2,
+                    "power_w": watts,
+                    "autonomy_min": 60 * m["battery_wh"] / (rest + watts),  # NaN until rest_w and power are measured
+                    "range": "to measure (#58)",
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def time_table(m: dict) -> pd.DataFrame:
     y = per_can_min(m)
     rows = []
@@ -118,6 +167,9 @@ def fig_time(table: pd.DataFrame, m: dict):
 
 
 def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--device", help="read every robot config from this device's results (dry run: vm)")
+    args = ap.parse_args()
     m = load()
     OUT.mkdir(parents=True, exist_ok=True)
     table = time_table(m)
@@ -128,6 +180,12 @@ def main():
     req.to_csv(OUT / "requirements.csv", index=False, float_format="%.3f")
     fig_range(m, req.value[0])
     print(req[["requirement", "value", "unit"]].to_string(index=False, float_format="%.2f"))
+    summary_csv = REPO / "results" / "summary.csv"
+    if summary_csv.exists():
+        configs = check_configs(m, req, pd.read_csv(summary_csv), args.device)
+        configs.insert(0, "dry_run", args.device is not None)  # a VM stands in for every device: code check, not a result
+        configs.to_csv(OUT / "configs.csv", index=False, float_format="%.3f")
+        print(configs.drop(columns=["dry_run", "range"], errors="ignore").to_string(index=False, float_format="%.1f"))
     print(f"-> {OUT.relative_to(REPO)}")
 
 
