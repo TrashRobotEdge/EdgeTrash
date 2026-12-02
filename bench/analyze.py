@@ -83,6 +83,7 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
         "device": m["config"]["device"],
         "variant": m["variant"],
         "rep": m["rep"],
+        "rate_hz": m.get("rate_hz") or 0.0,  # 0 = flat-out
         "kind": m.get("kind", "run"),
         "frames": n,
         "p50_ms": steady.total_ms.quantile(0.50),
@@ -115,7 +116,7 @@ def stability(run_dir: Path, row: dict) -> dict:
     t = steady.t_unix - steady.t_unix.iloc[0]
     first, last = steady.total_ms[t < 300].quantile(0.95), steady.total_ms[t > t.iloc[-1] - 300].quantile(0.95)
     return {
-        **{k: row[k] for k in ("device", "variant", "throttled", "temp_max_c")},
+        **{k: row[k] for k in ("device", "variant", "rate_hz", "throttled", "temp_max_c")},
         "minutes": round(t.iloc[-1] / 60, 1),
         "p95_first5_ms": first,
         "p95_last5_ms": last,
@@ -128,8 +129,9 @@ def iqr(s: pd.Series) -> float:
 
 
 def summarize(runs: pd.DataFrame) -> pd.DataFrame:
-    num = [c for c in runs.columns if c not in ("device", "variant", "rep") and pd.api.types.is_numeric_dtype(runs[c])]
-    g = runs.groupby(["device", "variant"])
+    keys = ["device", "variant", "rate_hz"]  # a paced run is another workload, never in the flat-out median
+    num = [c for c in runs.columns if c not in (*keys, "rep") and pd.api.types.is_numeric_dtype(runs[c])]
+    g = runs.groupby(keys)
     out = g[num].median()
     out["reps"] = g.size()
     out["p95_iqr_ms"] = g.p95_ms.agg(iqr)
@@ -256,13 +258,19 @@ def fig_box(device: str, samples: dict, label: str | None):
     plt.close(fig)
 
 
+def run_name(variant: str, rate_hz: float) -> str:
+    """Figure label: paced runs say their rate."""
+    return f"{variant} @ {rate_hz:g} Hz" if rate_hz else variant
+
+
 def fig_stages(device: str, summary: pd.DataFrame, label: str | None):
     s = summary[summary.device == device].sort_values("p50_ms")
+    names = [run_name(v, r) for v, r in zip(s.variant, s.rate_hz, strict=True)]
     fig, ax = plt.subplots(figsize=(7, 0.45 * len(s) + 1.8))
     left = np.zeros(len(s))
     stages = [("pre_p50_ms", "pre-processing"), ("infer_p50_ms", "inference"), ("post_p50_ms", "post-processing")]
     for color, (col, name) in zip(SERIES, stages, strict=False):
-        ax.barh(s.variant, s[col], left=left, color=color, edgecolor=SURFACE, linewidth=2, height=0.6, label=name)
+        ax.barh(names, s[col], left=left, color=color, edgecolor=SURFACE, linewidth=2, height=0.6, label=name)
         left += s[col].to_numpy()
     ax.set(xlabel="median time per stage (ms)")
     ax.tick_params(axis="y", labelsize=7)
@@ -292,7 +300,7 @@ def label_points(fig, ax, d: pd.DataFrame):
 def fig_pareto(device: str, summary: pd.DataFrame, acc: pd.DataFrame, label: str | None):
     """Latency x accuracy for one device. A CPU variant's accuracy is the same file everywhere,
     so a device without its own accuracy runs uses the VM's (said in the title)."""
-    s = summary[summary.device == device][["variant", "p95_ms"]]
+    s = summary[(summary.device == device) & (summary.rate_hz == 0)][["variant", "p95_ms"]]  # flat-out latency
     own = (acc.device == device).any()
     a = acc[(acc.device == device) & ~acc.ref_only] if own else acc[~acc.ref_only]
     d = s.merge(a.groupby("variant").map50_95.first().reset_index(), on="variant").sort_values("p95_ms")
@@ -336,7 +344,7 @@ def main():
                 long_runs.append(stability(meta.parent, row))
                 continue
             rows.append(row)
-            samples.setdefault(row["device"], {}).setdefault(row["variant"], []).extend(total)
+            samples.setdefault(row["device"], {}).setdefault(run_name(row["variant"], row["rate_hz"]), []).extend(total)
             labels[row["device"]] = m["config"].get("label")
     if long_runs:
         pd.DataFrame(long_runs).to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
@@ -355,7 +363,11 @@ def main():
         return
     summary = summarize(pd.DataFrame(rows))
     summary.to_csv(OUT / "summary.csv", index=False, float_format="%.3f")
-    print(summary[["device", "variant", "reps", "p50_ms", "p95_ms", "p95_iqr_ms", "fps"]].to_string(index=False, float_format="%.1f"))
+    print(
+        summary[["device", "variant", "rate_hz", "reps", "p50_ms", "p95_ms", "p95_iqr_ms", "fps"]].to_string(
+            index=False, float_format="%.1f"
+        )
+    )
     for old in FIG.glob("*.png"):  # figures are outputs: regenerate them all, no stale ones
         old.unlink()
     for device, by_variant in samples.items():
