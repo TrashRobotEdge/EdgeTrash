@@ -3,10 +3,12 @@
     python bench/run.py --config bench/configs/vm-dev.yaml --variant yolov8n-coco-640-fp32-onnx --rep 0
     python bench/run.py --config bench/configs/pi5-cpu.yaml --idle     # idle power/system baseline
     python bench/run.py --config bench/configs/pi5-cpu.yaml --variant <v> --duration-s 1800   # stability (R8)
+    python bench/run.py --config bench/configs/pi5-cpu.yaml --variant <v> --rate 2            # paced: power at the robot's rate
 
 Timer (L1 "pipeline latency" without the camera, p.9): frame already decoded in RAM ->
 detections in frame pixels. Frames are replayed from a fixed list, the same on every device.
-Single stream, batch 1, no overlap: throughput = 1 / latency.
+Single stream, batch 1, no overlap: throughput = 1 / latency. With --rate, the steady state is paced
+(one frame per tick, like a camera at that rate, p.36): what the robot draws when the detector is capped (R1).
 
 Writes results/raw/<device>/<variant>/<utc>-rep<k>/ (or <utc>-stability/): frames.csv (every frame, warm-up
 flagged), system.csv (monitor), meta.json (versions, config, manifest entry, commit).
@@ -67,7 +69,7 @@ def run_idle(cfg: dict) -> Path:
     return d
 
 
-def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run") -> Path:
+def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rate: float | None = None) -> Path:
     frames = load_frames(cfg)
     t_load = time.perf_counter()
     det = load_variant(variant, conf=cfg.get("conf", 0.25), iou=cfg.get("iou", 0.45))
@@ -78,7 +80,11 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run") -> 
     rows, i = [], 0
     warmup, duration, min_frames = cfg.get("warmup_frames", 50), cfg.get("duration_s", 60), cfg.get("min_frames", 300)
     t_steady = time.time() if warmup == 0 else None
+    next_tick = time.perf_counter()
     while True:
+        if rate and i >= warmup:  # warm-up runs flat-out, the steady state is paced
+            time.sleep(max(0.0, next_tick - time.perf_counter()))
+            next_tick = max(next_tick, time.perf_counter()) + 1 / rate  # a slow frame doesn't build up a backlog
         frame_idx = i % len(frames)
         t_unix = time.time()
         dets, t = det(frames[frame_idx])
@@ -102,6 +108,7 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run") -> 
     sys_rows = mon.stop()
 
     suffix = f"-{kind}" if kind != "run" else ("" if rep is None else f"-rep{rep}")
+    suffix += f"-{rate:g}hz" if rate else ""
     d = out_dir(cfg["device"], variant, suffix)
     pd.DataFrame(rows).to_csv(d / "frames.csv", index=False)
     pd.DataFrame(sys_rows).to_csv(d / "system.csv", index=False)
@@ -109,6 +116,7 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run") -> 
         "kind": kind,
         "variant": variant,
         "rep": rep,
+        "rate_hz": rate,
         "load_s": load_s,
         "t_steady": t_steady,
         "t_end": t_end,
@@ -135,6 +143,7 @@ def main():
     ap.add_argument("--rep", type=int)
     ap.add_argument("--idle", action="store_true")
     ap.add_argument("--duration-s", type=float, help="stability run (R8): this many seconds of steady state, kept out of the rep medians")
+    ap.add_argument("--rate", type=float, help="pace the steady state at this many frames per second (default: flat-out)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.duration_s:
@@ -145,7 +154,7 @@ def main():
     if args.idle:
         print(f"idle -> {run_idle(cfg).relative_to(REPO)}")
     elif args.variant:
-        run_variant(cfg, args.variant, args.rep, "stability" if args.duration_s else "run")
+        run_variant(cfg, args.variant, args.rep, "stability" if args.duration_s else "run", args.rate)
     else:
         ap.error("give --variant or --idle")
 
