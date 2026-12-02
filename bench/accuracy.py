@@ -9,10 +9,14 @@ above --min-score), and precision / recall / F1 at the operating threshold (--co
 --min-score: 0.001 (COCO protocol), or the .hef's nms_scores_th for Hailo variants (boxes under it never
 leave the device). Their FP32 reference must be scored the same way (written as <variant>@<min-score>.json):
     python bench/accuracy.py --device vm --variant yolov8n-coco-640-fp32-onnx --min-score 0.2 --split ... --ann ...
+
+--skip-unchanged: do nothing if that file already holds a result for the same manifest entry, split, annotations,
+--conf and --min-score (bench/dryrun.sh uses it).
 """
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -27,6 +31,10 @@ from edgetrash.detector import read_manifest
 from meta import RAW, REPO, run_meta
 
 COCO_MIN_SCORE = 0.001  # COCO protocol: keep (almost) every box for mAP
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def category_ids(classes, coco: COCO) -> list[int]:
@@ -84,14 +92,25 @@ def main():
     ap.add_argument("--ann", type=Path, required=True, help="COCO-format annotations json")
     ap.add_argument("--conf", type=float, default=0.25, help="operating threshold for P/R/F1")
     ap.add_argument("--min-score", type=float, help="lowest score kept for mAP (default: the variant's nms_scores_th, else 0.001)")
+    ap.add_argument("--skip-unchanged", action="store_true", help="skip if the existing result has the same model and inputs")
     args = ap.parse_args()
+
+    v = read_manifest()[args.variant]
+    min_score = args.min_score if args.min_score is not None else v.get("nms_scores_th", COCO_MIN_SCORE)
+    suffix = "" if min_score == v.get("nms_scores_th", COCO_MIN_SCORE) else f"@{min_score}"
+    dest = RAW / args.device / "accuracy" / f"{args.variant}{suffix}.json"
+    # What the result depends on: the model file (via its manifest entry) and the inputs
+    inputs = {"manifest": v, "split_sha256": sha256(args.split), "ann_sha256": sha256(args.ann), "conf": args.conf, "min_score": min_score}
+    if args.skip_unchanged and dest.exists():
+        old = json.loads(dest.read_text(encoding="utf-8"))
+        if all(old.get(k) == val for k, val in inputs.items()):
+            print(f"{dest.name}: same model and inputs, skipped")
+            return
 
     with contextlib.redirect_stdout(io.StringIO()):
         coco = COCO(str(args.ann))
     by_file = {im["file_name"]: im["id"] for im in coco.dataset["images"]}
-    v = read_manifest()[args.variant]
     cats = category_ids(v["classes"], coco)
-    min_score = args.min_score if args.min_score is not None else v.get("nms_scores_th", COCO_MIN_SCORE)
     det = load_variant(args.variant, conf=min_score, max_det=300)
 
     paths = [REPO / line.strip() for line in args.split.read_text().splitlines() if line.strip()]
@@ -113,18 +132,16 @@ def main():
         "variant": args.variant,
         "split": str(args.split),
         "n_images": len(paths),
-        "min_score": min_score,
+        "ann": str(args.ann),
+        **inputs,
         "map50_95": round(float(ev.stats[0]), 4),
         "map50": round(float(ev.stats[1]), 4),
-        "conf": args.conf,
         "precision": round(p, 4),
         "recall": round(r, 4),
         "f1": round(f1, 4),
         "backend": det.backend.info(),
         "meta": run_meta(),
     }
-    suffix = "" if min_score == v.get("nms_scores_th", COCO_MIN_SCORE) else f"@{min_score}"
-    dest = RAW / args.device / "accuracy" / f"{args.variant}{suffix}.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out, indent=2))
     print(json.dumps({k: out[k] for k in ("variant", "map50_95", "map50", "precision", "recall", "f1")}))
