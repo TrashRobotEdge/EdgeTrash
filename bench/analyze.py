@@ -6,12 +6,13 @@
 Only results made with the model files in models/manifest.yaml count (same sha256): the others are listed, not used.
 
 Writes results/summary.csv (one row per device x variant: median over repetitions + IQR),
-results/accuracy.csv (mAP, drop vs FP32, quality gate), results/stability.csv (R8: run.py --duration-s,
+results/accuracy.csv (mAP, P/R with Wilson 95 % bounds, drop vs FP32, quality gate), results/stability.csv (R8: run.py --duration-s,
 p95 of the first vs last 5 min) and results/figures/*.png.
 """
 
 import argparse
 import json
+import math
 import re
 import textwrap
 from pathlib import Path
@@ -144,6 +145,17 @@ def reference(variant: str) -> str:
     return f"{arch}-{unpruned}-{size}-fp32-onnx"
 
 
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95 % interval of a proportion k/n (Wilson score). Accuracy is measured once on a fixed test set,
+    so its uncertainty comes from the test-set size, not from repetitions (p.31: "± 95 % CI")."""
+    if n == 0:
+        return math.nan, math.nan
+    p = k / n
+    centre = (p + z**2 / (2 * n)) / (1 + z**2 / n)
+    half = z * math.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / (1 + z**2 / n)
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
 def current_model(variant: str, recorded: dict | None, manifest: dict) -> bool:
     """Was this result made with today's model file? A rebuilt model must not share a median with the old one.
     HSV has no file (no sha256 on either side). A result that recorded no manifest can't be checked: not current."""
@@ -164,7 +176,13 @@ def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
         return pd.DataFrame()
     acc = pd.DataFrame(rows)
     acc["min_score"] = acc["min_score"].fillna(0.001) if "min_score" in acc else 0.001  # files written before the field existed
-    acc = acc[["device", "variant", "ref_only", "min_score", "map50_95", "map50", "precision", "recall", "f1", "n_images"]]
+    for col in ("tp", "fp", "fn"):  # counts exist since the Wilson bounds were added
+        acc[col] = acc[col] if col in acc else np.nan
+    for name, other in (("precision", "fp"), ("recall", "fn")):
+        bounds = [wilson(int(t), int(t + o)) if pd.notna(t) else (np.nan, np.nan) for t, o in zip(acc.tp, acc[other], strict=True)]
+        acc[f"{name}_lo"], acc[f"{name}_hi"] = [round(b[0], 4) for b in bounds], [round(b[1], 4) for b in bounds]
+    cols = ["map50_95", "map50", "precision", "precision_lo", "precision_hi", "recall", "recall_lo", "recall_hi", "f1"]
+    acc = acc[["device", "variant", "ref_only", "min_score", *cols, "tp", "fp", "fn", "n_images"]]
     # Reference scored at the same min score: a Hailo .hef drops boxes under 0.2, its FP32 reference must too
     ref = acc.groupby(["variant", "min_score"]).map50_95.max()
     acc["reference"] = acc.variant.map(reference)
