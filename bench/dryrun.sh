@@ -2,7 +2,7 @@
 # The whole VM dry run in one command: every model file, accuracy, latency, tables and figures.
 # COCO weights, so it checks the pipeline, not a device (protocol step 2). Needs: setup.sh --config vm-dev.
 #   bash bench/dryrun.sh models     # only when you change a model: every model file + models/manifest.yaml (else: bash models/fetch.sh)
-#   bash bench/dryrun.sh measure    # accuracy (skipped when model and inputs are unchanged), latency, tables, figures (~30 min on the VM)
+#   bash bench/dryrun.sh measure    # accuracy (skipped when model and inputs are unchanged), latency, tables, figures, mission check (~30 min on the VM)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export PYTHONPATH="" PYTHONIOENCODING=utf-8
@@ -27,6 +27,7 @@ done
 $PY bench/accuracy.py --skip-unchanged --device vm --variant yolov8n-coco-640-fp32-onnx --min-score 0.2 --split data/splits/coco-eval.txt --ann data/coco/annotations/coco-eval-subset.json
 $PY bench/sweep.py --config bench/configs/vm-dev.yaml
 $PY bench/analyze.py
+$PY bench/mission.py --device vm  # dry run: every robot config read from the VM results
 else
   echo "usage: bash bench/dryrun.sh models|measure"; exit 2
 fi
