@@ -34,6 +34,9 @@ def train_ultralytics(args) -> Path:
         last = run / "weights" / "last.pt"
         if not last.exists():
             raise SystemExit(f"nothing to resume: {last} not found")
+        # A finished run has epoch -1 in last.pt; Ultralytics would then quietly start a new default run
+        if torch.load(last, map_location="cpu", weights_only=False).get("epoch", -1) == -1:
+            raise SystemExit(f"nothing to resume: {run} already finished, weights in {run / 'weights/best.pt'}")
         model = YOLO(str(last))
         model.train(resume=True)
     else:
