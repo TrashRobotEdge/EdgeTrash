@@ -254,7 +254,10 @@ def main():
                     continue
                 files[part].append(dest.relative_to(REPO))
                 written[dest.name] = result
-                n_images, n_boxes, n_bg = n_images + 1, n_boxes + len(result[2]), n_bg + (not boxes)
+                n_images += 1
+                n_boxes += len(result[2])
+                if not boxes:
+                    n_bg += 1
         rows.append((name, n_images, n_boxes, n_bg, dropped + capped))
 
     splits = REPO / "data/splits"
