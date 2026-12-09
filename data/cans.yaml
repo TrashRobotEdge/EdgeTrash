@@ -1,0 +1,6 @@
+# No `path:` on purpose: Ultralytics then uses this file's folder, and models/train.py (ssdlite) does too.
+# A relative `path` would be looked up in Ultralytics' datasets dir instead.
+train: cans/images/train
+val: cans/images/val
+names:
+  0: can
