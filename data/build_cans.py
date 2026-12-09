@@ -261,6 +261,9 @@ def main():
     ap.add_argument("--raw", type=Path, default=REPO / "data/raw", help="download cache")
     ap.add_argument("--out", type=Path, default=REPO / "data/cans")
     args = ap.parse_args()
+    args.out = args.out.resolve()
+    if not args.out.is_relative_to(REPO):  # the split lists store paths relative to the repo
+        raise SystemExit(f"--out must be inside the repo ({REPO}), got {args.out}")
 
     shutil.rmtree(args.out, ignore_errors=True)
     files = {"train": [], "val": []}  # image paths relative to the repo
