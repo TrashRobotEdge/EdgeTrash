@@ -114,7 +114,10 @@ def read_rows(label_file: Path) -> list[tuple[int, tuple]]:
 def find_image(label_file: Path) -> Path | None:
     stem = label_file.with_suffix("")
     images = Path(str(stem).replace("/labels/", "/images/"))
-    return next((p for s in IMAGE_SUFFIXES for p in [images.with_suffix(s)] if p.exists()), None)
+    for suffix in IMAGE_SUFFIXES:
+        if images.with_suffix(suffix).exists():
+            return images.with_suffix(suffix)
+    return None
 
 
 def dw(raw: Path):
