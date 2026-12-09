@@ -229,6 +229,32 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def write_coco_val(val_json: Path, val_paths, written):
+    """COCO ground truth of the val split, for bench/accuracy.py."""
+    images, annotations = [], []
+    for i, image_path in enumerate(val_paths, 1):
+        w, h, boxes = written[Path(image_path).name]
+        images.append({"id": i, "file_name": Path(image_path).name, "width": w, "height": h})
+        for cx, cy, bw, bh in boxes:
+            annotations.append(
+                {
+                    "id": len(annotations) + 1,
+                    "image_id": i,
+                    "category_id": 1,
+                    "bbox": [(cx - bw / 2) * w, (cy - bh / 2) * h, bw * w, bh * h],
+                    "area": bw * w * bh * h,
+                    "iscrowd": 0,
+                }
+            )
+    coco = {"images": images, "annotations": annotations, "categories": [{"id": 1, "name": "can"}]}
+    val_json.write_text(json.dumps(coco), encoding="utf-8")
+
+
+def write_checksums(out: Path):
+    checked = sorted(p for d in ("images", "labels") for p in (out / d).rglob("*") if p.is_file())
+    (REPO / "data/cans.sha256").write_text("".join(f"{sha256(p)}  {p.relative_to(REPO)}\n" for p in checked), encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sources", nargs="+", choices=sorted(SOURCES), default=list(SOURCES))
@@ -267,26 +293,8 @@ def main():
     for part, paths in lists.items():
         (splits / f"cans-{part}.txt").write_text("".join(p + "\n" for p in paths), encoding="utf-8")
 
-    images, annotations = [], []
-    for i, path in enumerate(lists["val"], 1):
-        w, h, boxes = written[Path(path).name]
-        images.append({"id": i, "file_name": Path(path).name, "width": w, "height": h})
-        for cx, cy, bw, bh in boxes:
-            annotations.append(
-                {
-                    "id": len(annotations) + 1,
-                    "image_id": i,
-                    "category_id": 1,
-                    "bbox": [(cx - bw / 2) * w, (cy - bh / 2) * h, bw * w, bh * h],
-                    "area": bw * w * bh * h,
-                    "iscrowd": 0,
-                }
-            )
-    coco = {"images": images, "annotations": annotations, "categories": [{"id": 1, "name": "can"}]}
-    (args.out / "val.json").write_text(json.dumps(coco), encoding="utf-8")
-
-    checked = sorted(p for d in ("images", "labels") for p in (args.out / d).rglob("*") if p.is_file())
-    (REPO / "data/cans.sha256").write_text("".join(f"{sha256(p)}  {p.relative_to(REPO)}\n" for p in checked), encoding="utf-8")
+    write_coco_val(args.out / "val.json", lists["val"], written)
+    write_checksums(args.out)
 
     print(f"{'source':8} {'images':>7} {'can boxes':>10} {'background':>11} {'dropped':>8}")
     for row in rows:
