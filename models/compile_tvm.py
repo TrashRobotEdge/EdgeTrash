@@ -14,7 +14,7 @@ import onnx
 import tvm
 from tvm.relax.frontend.onnx import from_onnx
 
-from common import MODEL_DIR, model_path, register
+from common import MODEL_DIR, inherited, model_path, register
 from edgetrash.detector import read_manifest
 
 TARGETS = {
@@ -36,7 +36,7 @@ def main():
     name = args.variant.replace("-fp32-onnx", f"-fp32-tvm_{args.target}")
     out = model_path(name, "so")
     exe.export_library(str(out))
-    keep = {k: v[k] for k in ("arch", "weights", "input_size", "head", "classes", "anchors") if k in v}
+    keep = inherited(v)
     register(
         name,
         out,

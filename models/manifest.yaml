@@ -413,7 +413,7 @@ variants:
       ranges: [[0, 120, 70, 10, 255, 255], [170, 120, 70, 180, 255, 255]]
       min_area: 400
     note: red mask -> contours
-    made_by: python -c
+    made_by: hand-written thresholds, first defaults of edgetrash/backends/hsv_backend.py (278ab3b), now in backend_opts
     made_at: '2026-11-26T11:41:56Z'
     versions:
       python: 3.10.12
