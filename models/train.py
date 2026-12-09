@@ -44,7 +44,7 @@ def train_ssdlite(args) -> Path:
     spec = yaml.safe_load(Path(args.data).read_text())
     root = Path(args.data).parent / spec.get("path", ".")
     names = list(spec["names"].values()) if isinstance(spec["names"], dict) else spec["names"]
-    data = ssdlite.YoloFolder(root / spec["train"], train=True)
+    data = ssdlite.YoloFolder(root / spec["train"])
     loader = torch.utils.data.DataLoader(data, batch_size=args.batch, shuffle=True, collate_fn=lambda b: tuple(zip(*b, strict=True)))
     torch.manual_seed(0)
     model = ssdlite.build(len(names)).train()
