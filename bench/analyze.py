@@ -23,6 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+import yaml  # noqa: E402
 from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter  # noqa: E402
 
 from edgetrash.detector import read_manifest  # noqa: E402
@@ -30,7 +31,7 @@ from meta import RAW, REPO  # noqa: E402
 from power import load_meter_csv  # noqa: E402
 
 OUT, FIG = REPO / "results", REPO / "results" / "figures"
-GATE_POINTS = 1.0  # max mAP@0.5:0.95 drop vs FP32, in points (p.31 "e.g. > 1 % drop"): see docs/protocol.md
+PROTOCOL = yaml.safe_load((REPO / "bench/protocol.yaml").read_text(encoding="utf-8"))
 # Reference categorical palette (dataviz skill), fixed order: colour follows the variant, never its rank.
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 INK, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
@@ -110,11 +111,12 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
 
 
 def stability(run_dir: Path, row: dict) -> dict:
-    """R8: does p95 drift over a long run? First vs last 5 min of the steady state."""
+    """R8: does p95 drift over a long run? First vs last stability_window_s (5 min) of the steady state."""
     frames = pd.read_csv(run_dir / "frames.csv")
     steady = frames[~frames.warmup]
     t = steady.t_unix - steady.t_unix.iloc[0]
-    first, last = steady.total_ms[t < 300].quantile(0.95), steady.total_ms[t > t.iloc[-1] - 300].quantile(0.95)
+    win = PROTOCOL["stability_window_s"]
+    first, last = steady.total_ms[t < win].quantile(0.95), steady.total_ms[t > t.iloc[-1] - win].quantile(0.95)
     return {
         **{k: row[k] for k in ("device", "variant", "rate_hz", "throttled", "temp_max_c")},
         "minutes": round(t.iloc[-1] / 60, 1),
@@ -188,7 +190,7 @@ def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
     acc["drop_points"] = [
         round(100 * (ref.get((r, s), np.nan) - m), 2) for r, s, m in zip(acc.reference, acc.min_score, acc.map50_95, strict=True)
     ]
-    acc["gate_pass"] = acc.drop_points.le(GATE_POINTS).where(acc.drop_points.notna())  # empty = no reference at that min score
+    acc["gate_pass"] = acc.drop_points.le(PROTOCOL["gate_points"]).where(acc.drop_points.notna())  # empty = no reference at that min score
     return acc.sort_values(["device", "variant"])
 
 

@@ -12,3 +12,5 @@ cooldown_s: 10
 governor: performance
 conf: 0.25                           # operating threshold (protocol step 4)
 iou: 0.45
+gate_points: 1.0                     # max mAP@0.5:0.95 drop vs FP32, in points (p.31 "e.g. > 1 % drop"): docs/protocol.md
+stability_window_s: 300              # R8: p95 of the first vs the last this-many seconds of a --duration-s run
