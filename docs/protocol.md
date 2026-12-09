@@ -12,7 +12,7 @@
 | D3 | Autonomy on one battery | **60 min (decided)** | Mission requirement (professor 02/12: battery autonomy is hard) |
 | D4 | Quality gate | mAP@0.5:0.95 drop ≤ **1 point** vs FP32 | p.31 "e.g. > 1 % drop". Points, not relative % |
 | D5 | Recall target | from the mission: ≥ 95 % of cans picked. Pass = Wilson 95 % **lower bound** ≥ target | A point estimate on a few hundred cans can't prove 95 % (p.31: ± 95 % CI) |
-| D6 | Architectures (issue #11) | YOLOv8n, YOLO11n, YOLOv5nu + SSDLite-MobileNetV3 | All fine-tuned on our cans. Same Ultralytics training for 3, a different family for the 4th (p.24) |
+| D6 | Architectures (issue #11) | YOLOv8n + SSDLite-MobileNetV3 (decided 09/12, [ADR 0003](decisions/0003-model-choice.md)) | Both fine-tuned on our cans. Two families, so the comparison isn't one architecture only (p.24) |
 | D7 | Dataset size | ≥ 400 test can **instances** (± 3 pts at 90 % recall), more around 1–1.5 m, ≥ 200 negative frames | Sets the width of the recall bounds (D5) and of each distance bin (R7) |
 | D8 | Hailo PCIe link | leave the default, record it | Gen 2 vs Gen 3 changes results (p.19, p.28) |
 | D9 | Colour vs grayscale | second priority, only if time | Costs one fine-tune per model |
