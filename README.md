@@ -3,7 +3,7 @@
 Edge AI side of a trash-seeking TurtleBot3: **dataset, models, optimisation and a whole-pipeline benchmark** across edge devices (Pi4 CPU, Pi5 CPU, Pi5 + Hailo-8L, OAK-D Pro VPU).
 Edge AI project (Université Côte d'Azur, G. Rocher). Robot counterpart: **[TrashLocalisation](https://github.com/TrashRobotEdge/TrashLocalisation)**.
 
-> **Status: benchmark kit.** Pipeline runs end to end on the VM with COCO weights (dry run, `results/raw/vm/`). Next: can dataset + training on Colab. Device runs: not done yet.
+> **Status: benchmark kit.** Pipeline runs end to end on the VM with COCO weights (dry run, `results/raw/vm/`). Next: can dataset + training on Colab. Devices: Pi4 power + thermal check done ([results](docs/hardware/pi4-logs/RESULTS.md): throttles after ~4 min without a fan); benchmark runs not done yet.
 > Board: https://github.com/orgs/TrashRobotEdge/projects/1 · Plan: [TrashLocalisation/docs/PROJECT_PLAN.md](https://github.com/TrashRobotEdge/TrashLocalisation/blob/main/docs/PROJECT_PLAN.md)
 
 ## Layout
