@@ -16,3 +16,16 @@ Variant name = `<arch>-<weights>-<input size>-<precision>-<runtime>`, e.g. `yolo
 | TVM | `python models/compile_tvm.py --variant <…-fp32-onnx> --target pi4\|pi5` (on that Pi: TVM conflicts with the VM's litert-torch) | `.so`, untuned |
 
 Known gaps (see [docs/problems.md](../docs/problems.md)): no FP16 TFLite (litert-torch, our one TFLite converter, has no FP16 mode) · Hailo: no zoo recipe for YOLOv5nu / SSDLite · a pruned model without `--data` (no fine-tune) detects nothing (mAP 0.0 at 51 %, scores near 0 already at 7 %).
+
+## Train on Colab (no GPU on the VMs)
+
+```bash
+git clone https://github.com/TrashRobotEdge/EdgeTrash && cd EdgeTrash
+pip install -e ".[models]"
+python data/build_cans.py                                    # writes data/cans.yaml
+python models/train.py --arch yolov8n --data data/cans.yaml
+python models/train.py --arch ssdlite --data data/cans.yaml
+cp models/files/*-cans.pt /content/drive/MyDrive/            # after drive.mount, or download them
+```
+
+Then export on the VM with `models/export.py` (table above), after copying the `.pt` files into `models/files/`.
