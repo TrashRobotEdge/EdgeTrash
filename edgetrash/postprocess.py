@@ -6,12 +6,15 @@ One decoder per output format ("head" in models/manifest.yaml):
 - hailo_nms: Hailo's NMS already ran (in HailoRT, on the host CPU), per class (k, 5) y0 x0 y1 x1 score in [0, 1]
 """
 
+import math
+
 import cv2
 import numpy as np
 
 from edgetrash.preprocess import Letterbox
 
 SSD_BOX_WEIGHTS = (10.0, 10.0, 5.0, 5.0)  # torchvision SSD BoxCoder defaults
+MAX_LOG_SCALE = math.log(1000 / 16)  # torchvision BoxCoder.bbox_xform_clip: caps exp() so a wild delta can't blow a box up
 
 
 def nms(boxes: np.ndarray, scores: np.ndarray, classes: np.ndarray, iou: float, max_det: int):
@@ -49,7 +52,7 @@ def decode_ssd(deltas: np.ndarray, logits: np.ndarray, anchors: np.ndarray, conf
     acx, acy = anchors[:, 0] + aw / 2, anchors[:, 1] + ah / 2
     d = deltas[0]
     cx, cy = d[:, 0] / wx * aw + acx, d[:, 1] / wy * ah + acy
-    w, h = np.exp(np.minimum(d[:, 2] / ww, 4.135)) * aw, np.exp(np.minimum(d[:, 3] / wh, 4.135)) * ah
+    w, h = np.exp(np.minimum(d[:, 2] / ww, MAX_LOG_SCALE)) * aw, np.exp(np.minimum(d[:, 3] / wh, MAX_LOG_SCALE)) * ah
     boxes = np.column_stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2])
     e = np.exp(logits[0] - logits[0].max(1, keepdims=True))
     probs = (e / e.sum(1, keepdims=True))[:, 1:]  # drop background

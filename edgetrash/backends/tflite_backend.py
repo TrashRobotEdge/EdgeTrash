@@ -14,6 +14,7 @@ class Backend:
         self.it = Interpreter(model_path=str(path), num_threads=threads)
         self.it.allocate_tensors()
         self.inp = self.it.get_input_details()[0]
+        # Converter names are output_0, output_1: by name = model order (SSD: deltas, then logits, as decode_ssd expects)
         self.outs = sorted(self.it.get_output_details(), key=lambda o: o["name"])
         # litert-torch keeps PyTorch's NCHW input; other converters give NHWC: read it from the model
         self.layout = "nchw" if self.inp["shape"][1] == 3 else "nhwc"
