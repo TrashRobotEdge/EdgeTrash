@@ -72,12 +72,11 @@ def taco(raw: Path):
             dropped += 1
             continue
         w, h = im["width"], im["height"]
-        boxes = [
-            ((x + bw / 2) / w, (y + bh / 2) / h, bw / w, bh / h)
-            for a in anns
-            if names[a["category_id"]] == "Drink can"
-            for x, y, bw, bh in [a["bbox"]]
-        ]
+        boxes = []
+        for a in anns:
+            if names[a["category_id"]] == "Drink can":
+                x, y, bw, bh = a["bbox"]
+                boxes.append(((x + bw / 2) / w, (y + bh / 2) / h, bw / w, bh / h))
         items.append((im["file_name"].removesuffix(".jpg"), path, boxes))
     return items, dropped
 
@@ -99,7 +98,10 @@ def oi(raw: Path):
             if any(d.IsGroupOf for d in dets):  # one box around several cans
                 dropped += 1
                 continue
-            boxes = [(x + w / 2, y + h / 2, w, h) for d in dets for x, y, w, h in [d.bounding_box]]
+            boxes = []
+            for d in dets:
+                x, y, w, h = d.bounding_box
+                boxes.append((x + w / 2, y + h / 2, w, h))
             items.append((Path(s.filepath).stem, Path(s.filepath), boxes))
     return items, dropped
 
