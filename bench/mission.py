@@ -23,31 +23,32 @@ from analyze import INK, MUTED, SERIES, plt, title
 from meta import REPO
 
 OUT = REPO / "results" / "mission"
+R1, R2 = "R1 decision rate", "R2 latency p95"  # row names in requirements.csv
 MISSION = REPO / "bench" / "mission.yaml"
 
 
-def load(path: Path = MISSION) -> dict:
-    """{name: value} for every input. Sections are only for reading the file: names are unique."""
+def read_mission(path: Path = MISSION) -> tuple[dict, dict]:
+    """(inputs, robot_configs) of mission.yaml. inputs = {name: {value, source, status}}: sections are only
+    for reading the file, names are unique. robot_configs = {robot config: path of its device config}."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return {name: entry["value"] for key, section in raw.items() if key != "robot_configs" for name, entry in section.items()}
+    inputs = {name: entry for key, section in raw.items() if key != "robot_configs" for name, entry in section.items()}
+    return inputs, raw["robot_configs"]
 
 
-def robot_configs(path: Path = MISSION) -> dict:
+def robot_devices(config_paths: dict) -> dict:
     """{robot config: (device, candidate variants)} from the device configs it points at."""
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))["robot_configs"]
     out = {}
-    for name, cfg_path in raw.items():
+    for name, cfg_path in config_paths.items():
         cfg = yaml.safe_load((REPO / cfg_path).read_text(encoding="utf-8"))
         out[name] = (cfg["device"], cfg["variants"])
     return out
 
 
-def inputs_note(path: Path = MISSION) -> str:
+def inputs_note(inputs: dict) -> str:
     """Figure subtitle: how many inputs are decided, estimates or still to measure."""
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    statuses = [entry["status"] for key, section in raw.items() if key != "robot_configs" for entry in section.values()]
+    statuses = [entry["status"] for entry in inputs.values()]
     counts = ", ".join(f"{statuses.count(s)} {s}" for s in ("decided", "estimate", "to measure") if s in statuses)
-    return f"Inputs: {counts} ({path.relative_to(REPO)})"
+    return f"Inputs: {counts} ({MISSION.relative_to(REPO)})"
 
 
 def sweep_min(area_m2: float, m: dict) -> float:
@@ -84,15 +85,19 @@ def range_needed_m(f_hz: float, m: dict) -> float:
 def requirements(m: dict) -> pd.DataFrame:
     r1 = m["v_max"] / m["decision_step_m"]  # at most decision_step_m driven between two decisions
     rows = [
-        ("R1 decision rate", r1, "Hz", "v_max / decision_step"),
-        ("R2 latency p95", 1000 * m["stop_margin_m"] / m["v_max"], "ms", "stop_margin / v_max"),
+        (R1, r1, "Hz", "v_max / decision_step"),
+        (R2, 1000 * m["stop_margin_m"] / m["v_max"], "ms", "stop_margin / v_max"),
         ("R7 sight distance at R1", range_needed_m(r1, m), "m", "hypot(k v_max / f + y / tan(HFOV/2), y), y = w/2"),
     ]
     rows += [(f"R7 sight distance at {f:g} Hz", range_needed_m(f, m), "m", "same, other rates") for f in (1, 2, 5)]
     return pd.DataFrame(rows, columns=["requirement", "value", "unit", "formula"])
 
 
-def fig_range(m: dict, r1: float):
+def requirement(req: pd.DataFrame, name: str) -> float:
+    return float(req.loc[req.requirement == name, "value"].iloc[0])
+
+
+def fig_range(m: dict, r1: float, inputs_note: str):
     """The abacus: a config (its rate, its measured range) must sit right of R1 and above the curve."""
     f = np.linspace(0.5, 15, 200)
     fig, ax = plt.subplots(figsize=(7, 4))
@@ -101,19 +106,19 @@ def fig_range(m: dict, r1: float):
     ax.annotate(f"R1: f ≥ {r1:g} Hz", (r1, ax.get_ylim()[1]), xytext=(4, -12), textcoords="offset points", color=MUTED)
     ax.set(xlabel="detector rate (Hz)", ylabel="sight distance needed (m)")
     note = f"edge can seen {m['frames_in_view']}× at {m['v_max']} m/s, {m['hfov_deg']}° HFOV, {m['lane_width']} m lanes"
-    title(ax, "Sight distance needed vs detector rate", f"{note}. {inputs_note()}")
+    title(ax, "Sight distance needed vs detector rate", f"{note}. {inputs_note}")
     fig.tight_layout()
     fig.savefig(OUT / "range.png")
     plt.close(fig)
 
 
-def check_configs(m: dict, req: pd.DataFrame, summary: pd.DataFrame, device: str | None) -> pd.DataFrame:
+def check_configs(m: dict, req: pd.DataFrame, robots: dict, summary: pd.DataFrame, device: str | None) -> pd.DataFrame:
     """Per robot config and variant: can it decide often enough (R1), fast enough (R2), and how long does the battery last?
     Latency and power come from the run paced at R1 when there is one: that's the robot's load (a paced p95 can be
     far above flat-out: caches and clocks go cold between frames). Else flat-out, said in the source column."""
-    r1, r2 = req.value[0], req.value[1]
+    r1, r2 = requirement(req, R1), requirement(req, R2)
     rows = []
-    for robot, (dev, variants) in robot_configs().items():
+    for robot, (dev, variants) in robots.items():
         dev = device or dev
         for v in variants:
             runs = summary[(summary.device == dev) & (summary.variant == v)]
@@ -121,8 +126,10 @@ def check_configs(m: dict, req: pd.DataFrame, summary: pd.DataFrame, device: str
             if flat.empty:
                 rows.append({"robot_config": robot, "device": dev, "variant": v, "source": "no results"})
                 continue
-            load = paced.iloc[0] if len(paced) else flat.iloc[0]
-            watts = next((load[c] for c in ("meter_w", "pmic_w") if c in load and pd.notna(load[c])), math.nan)  # meter = reference (p.27)
+            robot_load = paced.iloc[0] if len(paced) else flat.iloc[0]
+            watts = next(
+                (robot_load[c] for c in ("meter_w", "pmic_w") if c in robot_load and pd.notna(robot_load[c])), math.nan
+            )  # meter = reference (p.27)
             rest = m["rest_w"] if m["rest_w"] is not None else math.nan
             rows.append(
                 {
@@ -132,8 +139,8 @@ def check_configs(m: dict, req: pd.DataFrame, summary: pd.DataFrame, device: str
                     "source": f"paced {r1:g} Hz" if len(paced) else "flat-out",
                     "fps_max": flat.fps.iloc[0],
                     "r1_pass": flat.fps.iloc[0] >= r1,
-                    "p95_ms": load.p95_ms,
-                    "r2_pass": load.p95_ms <= r2,
+                    "p95_ms": robot_load.p95_ms,
+                    "r2_pass": robot_load.p95_ms <= r2,
                     "power_w": watts,
                     "autonomy_min": 60 * m["battery_wh"] / (rest + watts),  # NaN until rest_w and power are measured
                     "range": "to measure (#58)",
@@ -152,7 +159,7 @@ def time_table(m: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def fig_time(table: pd.DataFrame, m: dict):
+def fig_time(table: pd.DataFrame, m: dict, inputs_note: str):
     """Mission time vs cans: lines (time is linear in N), dots at the can counts we run in sim."""
     fig, ax = plt.subplots(figsize=(7, 4))
     n = np.array([0, max(m["cans"])])
@@ -167,7 +174,7 @@ def fig_time(table: pd.DataFrame, m: dict):
     ax.annotate(f"autonomy {m['autonomy_min']:g} min", (0, m["autonomy_min"]), xytext=(2, 4), textcoords="offset points", color=MUTED)
     ax.set(xlabel="cans on the floor", ylabel="mission time (min)", ylim=(0, None))
     ax.set_xlim(right=max(m["cans"]) * 1.12)  # room for the line labels
-    title(ax, "Mission time = sweep + cans × time per can", inputs_note())
+    title(ax, "Mission time = sweep + cans × time per can", inputs_note)
     ax.legend(frameon=False, loc="lower right")
     fig.tight_layout()
     fig.savefig(OUT / "time.png")
@@ -178,22 +185,24 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--device", help="read every robot config from this device's results (dry run: vm)")
     args = ap.parse_args()
-    m = load()
+    inputs, config_paths = read_mission()
+    m = {name: entry["value"] for name, entry in inputs.items()}
+    note = inputs_note(inputs)
     OUT.mkdir(parents=True, exist_ok=True)
     table = time_table(m)
     table.to_csv(OUT / "time.csv", index=False, float_format="%.2f")
-    fig_time(table, m)
+    fig_time(table, m, note)
     print(table[["surface_m2", "sweep_min", "per_can_min", "max_cans"]].to_string(index=False, float_format="%.1f"))
     req = requirements(m)
     req.to_csv(OUT / "requirements.csv", index=False, float_format="%.3f")
-    fig_range(m, req.value[0])
+    fig_range(m, requirement(req, R1), note)
     print(req[["requirement", "value", "unit"]].to_string(index=False, float_format="%.2f"))
     summary_csv = REPO / "results" / "summary.csv"
     if summary_csv.exists():
         summary = pd.read_csv(summary_csv)
         if "rate_hz" not in summary:
             raise SystemExit(f"{summary_csv.relative_to(REPO)} is older than paced runs: run python bench/analyze.py first")
-        configs = check_configs(m, req, summary, args.device)
+        configs = check_configs(m, req, robot_devices(config_paths), summary, args.device)
         configs.insert(0, "dry_run", args.device is not None)  # a VM stands in for every device: code check, not a result
         configs.to_csv(OUT / "configs.csv", index=False, float_format="%.3f")
         print(configs.drop(columns=["dry_run", "range"], errors="ignore").to_string(index=False, float_format="%.1f"))
