@@ -12,6 +12,5 @@ def test_hsv_finds_one_red_can():
     det = load_variant("hsv-red")  # thresholds from the manifest
     dets, timings = det(frame)
     assert len(dets) == 1
-    x0, y0, x1, y1 = dets[0].box
-    assert (x0, y0, x1, y1) == (300, 200, 350, 300)
+    assert dets[0].box == (300, 200, 350, 300)
     assert set(timings) == {"pre_ms", "infer_ms", "post_ms"}
