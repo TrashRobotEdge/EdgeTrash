@@ -16,7 +16,6 @@ leave the device). Their FP32 reference must be scored the same way (written as 
 
 import argparse
 import contextlib
-import hashlib
 import io
 import json
 from pathlib import Path
@@ -27,14 +26,10 @@ from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 
 from edgetrash import load_variant
-from edgetrash.detector import read_manifest
+from edgetrash.detector import read_manifest, sha256
 from meta import RAW, REPO, run_meta
 
 COCO_MIN_SCORE = 0.001  # COCO protocol: keep (almost) every box for mAP
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def category_ids(classes, coco: COCO) -> list[int]:
@@ -110,7 +105,7 @@ def main():
         coco = COCO(str(args.ann))
     by_file = {im["file_name"]: im["id"] for im in coco.dataset["images"]}
     cats = category_ids(v["classes"], coco)
-    det = load_variant(args.variant, conf=min_score, max_det=300)
+    det = load_variant(args.variant, conf=min_score)
 
     paths = [REPO / line.strip() for line in args.split.read_text().splitlines() if line.strip()]
     results, image_ids = [], []
