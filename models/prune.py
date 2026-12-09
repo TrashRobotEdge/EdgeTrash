@@ -30,7 +30,7 @@ def prune(model: torch.nn.Module, size: int, target: float, steps: int = 20):
         iterative_steps=steps,
         ignored_layers=[model.model[-1]],
     )
-    macs = base_macs
+    macs, params = base_macs, base_params
     for _ in range(steps):
         if macs <= target * base_macs:
             break
