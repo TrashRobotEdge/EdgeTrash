@@ -1,4 +1,7 @@
-"""Pruning helper shared by prune.py and (when unpickling a pruned model) export.py."""
+"""Separate from prune.py because pruned .pt files pickle `pruning.SplitC2f`: keep this module name and class name.
+
+prune.py uses it. export.py never imports it; torch.load finds it because models/ is on sys.path.
+"""
 
 import copy
 
@@ -9,7 +12,7 @@ from torch import nn
 class SplitC2f(nn.Module):
     """Ultralytics C2f with its first conv split in two halves: same maths, no tensor.chunk().
     torch-pruning can't follow chunk() (wrong channel indices), its YOLOv8 example does the same.
-    Lives in its own module, not prune.py's __main__, so a pruned model saved with torch.save loads in export.py."""
+    Must not live in prune.py's __main__: torch.save would pickle it as __main__.SplitC2f."""
 
     def __init__(self, c2f: nn.Module):
         super().__init__()
