@@ -90,9 +90,8 @@ def anchors(model: nn.Module) -> np.ndarray:
 class YoloFolder(torch.utils.data.Dataset):
     """Ultralytics-format split: images/<split>/x.jpg + labels/<split>/x.txt (cls cx cy w h, normalised)."""
 
-    def __init__(self, image_dir: Path, train: bool):
+    def __init__(self, image_dir: Path):
         self.images = sorted(p for p in Path(image_dir).iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
-        self.train = train
 
     def __len__(self):
         return len(self.images)
@@ -102,13 +101,16 @@ class YoloFolder(torch.utils.data.Dataset):
         frame = cv2.imread(str(path))
         h, w = frame.shape[:2]
         rgb, lb = letterbox(frame, SIZE)
-        label_file = Path(str(path.parent).replace("images", "labels")) / f"{path.stem}.txt"
-        rows = np.loadtxt(label_file, ndmin=2) if label_file.exists() else np.zeros((0, 5))
+        # <root>/images/<split>/x.jpg -> <root>/labels/<split>/x.txt (empty file = background)
+        label_file = path.parents[2] / "labels" / path.parent.name / f"{path.stem}.txt"
+        if not label_file.exists():
+            raise FileNotFoundError(label_file)
+        rows = np.loadtxt(label_file, ndmin=2)
         cls, cx, cy, bw, bh = rows.T if len(rows) else (np.zeros(0),) * 5
         boxes = np.column_stack([(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h])
         boxes = boxes * lb.scale + [lb.pad_x, lb.pad_y, lb.pad_x, lb.pad_y]
         img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255
-        if self.train and torch.rand(1) < 0.5:
+        if torch.rand(1) < 0.5:
             img = img.flip(-1)
             boxes[:, [0, 2]] = SIZE - boxes[:, [2, 0]]
         target = {"boxes": torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4), "labels": torch.tensor(cls + 1, dtype=torch.int64)}
