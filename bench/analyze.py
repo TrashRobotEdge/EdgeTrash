@@ -319,17 +319,11 @@ def fig_pareto(device: str, summary: pd.DataFrame, acc: pd.DataFrame, label: str
     plt.close(fig)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--meter", type=Path, help="inline meter log, columns t_unix,watts")
-    ap.add_argument("--device", help="only this device")
-    args = ap.parse_args()
-    meter = load_meter_csv(args.meter) if args.meter else None
-    FIG.mkdir(parents=True, exist_ok=True)
-
-    manifest = read_manifest()
+def collect_runs(only_device: str | None, meter: pd.DataFrame | None, manifest: dict):
+    """Read every run under results/raw/. Returns summary rows, stability rows, latency samples and labels per device,
+    and the runs skipped because their model file is not today's."""
     rows, long_runs, samples, labels, dropped = [], [], {}, {}, []
-    for device_dir in sorted(p for p in RAW.iterdir() if p.is_dir() and (not args.device or p.name == args.device)):
+    for device_dir in sorted(p for p in RAW.iterdir() if p.is_dir() and (not only_device or p.name == only_device)):
         idle = idle_power(device_dir, meter)
         for meta in sorted(device_dir.glob("*/*/meta.json")):
             if meta.parent.parent.name in ("idle", "accuracy"):
@@ -345,6 +339,19 @@ def main():
             rows.append(row)
             samples.setdefault(row["device"], {}).setdefault(run_name(row["variant"], row["rate_hz"]), []).extend(total)
             labels[row["device"]] = m["config"].get("label")
+    return rows, long_runs, samples, labels, dropped
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--meter", type=Path, help="inline meter log, columns t_unix,watts")
+    ap.add_argument("--device", help="only this device")
+    args = ap.parse_args()
+    meter = load_meter_csv(args.meter) if args.meter else None
+    FIG.mkdir(parents=True, exist_ok=True)
+
+    manifest = read_manifest()
+    rows, long_runs, samples, labels, dropped = collect_runs(args.device, meter, manifest)
     if long_runs:
         pd.DataFrame(long_runs).to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
     acc = accuracy_table(manifest, dropped)
