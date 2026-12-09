@@ -7,7 +7,7 @@ name = "edgetrash"
 version = "0.1.0"
 description = "ROS-free trash detection pipeline (preprocess, infer, postprocess) with per-stage timing, shared by the benchmark and the robot."
 # Pis: Raspberry Pi OS Trixie = Python 3.13. VM: Ubuntu 22.04 = Python 3.10.
-# Every pin below has wheels for both (checked on PyPI, 26/11/2026).
+# Every pin below has wheels for both (checked on PyPI, 26/11/2026). Colab's Python version: not checked.
 requires-python = ">=3.10"
 dependencies = [
     "numpy==2.1.3",                      # same numpy on every device; every result so far ran on it
@@ -27,13 +27,16 @@ bench = [  # analysis only: never touches a measured number
     "matplotlib==3.10.9",
     "pycocotools==2.0.11",    # COCO mAP, current
 ]
-data = ["kagglehub==1.0.2"]  # data/build_cans.py. fiftyone==1.22.1 (Open Images) is not here: it needs opencv-python-headless < 5
-# VM / laptop only: training, export, compilation
-models = [
+# Training (Colab or VM): `pip install -e ".[train]"`
+train = [
     "torch==2.14.1",          # litert-torch 0.10 needs < 2.15. CPU wheels: --extra-index-url https://download.pytorch.org/whl/cpu
     "torchvision==0.29.2",    # pairs with torch 2.14
     "ultralytics==8.4.219",   # current on 25/11
     "opencv-python==5.1.0.95",  # ultralytics pulls it in: same version as the headless one
+]
+# VM / laptop only: training, export, compilation
+models = [
+    "edgetrash[train]",
     "onnx==1.20.1",           # 1.22 needs typing_extensions >= 4.15; xdsl (via litert-torch) caps it < 4.13
     "onnxslim==0.1.99",       # Ultralytics' ONNX simplify=True
     "torch-pruning==1.6.1",   # models/prune.py
