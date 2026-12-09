@@ -50,12 +50,10 @@ packages = ["edgetrash", "edgetrash.backends"]
 [tool.ruff]
 line-length = 140
 target-version = "py310"
+src = [".", "bench", "models", "data"]  # scripts import their neighbours: first-party without listing each one
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-
-[tool.ruff.lint.isort]
-known-first-party = ["edgetrash", "common", "pruning", "ssdlite", "run", "meta", "power", "monitor", "sweep", "analyze", "mission"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
