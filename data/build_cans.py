@@ -119,7 +119,7 @@ def dw(raw: Path):
     try:
         import kagglehub
     except ImportError:
-        raise SystemExit("Drinking Waste needs kagglehub: pip install -e '.[data]'") from None
+        raise SystemExit("Drinking Waste needs kagglehub: pip install kagglehub==1.0.2") from None
     os.environ.setdefault("KAGGLEHUB_CACHE", str(raw))
     try:
         root = Path(kagglehub.dataset_download("arkadiyhacks/drinking-waste-classification"))
