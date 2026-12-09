@@ -16,8 +16,8 @@
 | D7 | Dataset size | ≥ 400 test can **instances** (± 3 pts at 90 % recall), more around 1–1.5 m, ≥ 200 negative frames | Sets the width of the recall bounds (D5) and of each distance bin (R7) |
 | D8 | Hailo PCIe link | leave the default, record it | Gen 2 vs Gen 3 changes results (p.19, p.28) |
 | D9 | Colour vs grayscale | second priority, only if time | Costs one fine-tune per model |
-| D10 | One OS on both Pis | Raspberry Pi OS Trixie | [ADR 0001](decisions/0001-one-os-raspberry-pi-os.md) (proposed, 3 checks pending) |
-| D11 | Approach strategy | **detector in the control loop** (decided 02/12) | TrashLocalisation ADR 0005 (#68) writes the team's because. Makes rate, latency and min range hard requirements |
+| D10 | One OS on both Pis | Raspberry Pi OS Trixie | [ADR 0001](decisions/0001-one-os-raspberry-pi-os.md) (proposed, checks not run yet) |
+| D11 | Approach strategy | **detector in the control loop** (decided 02/12) | TrashLocalisation ADR 0005 (#68, not written yet) writes the team's because. Makes rate, latency and min range hard requirements |
 | D12 | Robot configs compared | **Pi4 + detector on the OAK · Pi4 + CPU · Pi5 + Hailo** (decided 02/12) | The three ways our hardware can run the detector on the robot |
 
 ## 1. Goal: from the mission to the abacus axes (p.22–23)
