@@ -37,11 +37,11 @@ def main():
     run = [sys.executable, str(HERE / "run.py"), "--config", str(args.config)]
     if not args.no_idle:
         subprocess.run([*run, "--idle"], check=True)
-    for rep in range(args.reps or cfg.get("reps", 5)):
+    for rep in range(args.reps or cfg["reps"]):
         order = variants[:]
         random.Random(rep).shuffle(order)
         for v in order:
-            time.sleep(cfg.get("cooldown_s", 10))
+            time.sleep(cfg["cooldown_s"])
             subprocess.run([*run, "--variant", v, "--rep", str(rep)], check=True)
     if missing:
         print("skipped (no model file / not in manifest):", ", ".join(missing))
