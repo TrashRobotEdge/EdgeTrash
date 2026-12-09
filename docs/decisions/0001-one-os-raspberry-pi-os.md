@@ -1,6 +1,6 @@
 # 0001: Raspberry Pi OS Trixie on both Pis
 
-- **Status:** proposed (3 checks below, in class 01–02/12)
+- **Status:** proposed (3 checks below, not run yet)
 - **Date:** 26/11/2026 · **Issue:** #7
 
 ## Context
