@@ -38,7 +38,7 @@ def load_frames(cfg: dict) -> list:
     lst = REPO / cfg["frames"]
     if not lst.exists():
         raise SystemExit(f"{lst} missing: on the VM run bash setup/setup.sh --config vm-dev (writes the COCO splits)")
-    paths = [REPO / p.strip() for p in lst.read_text().splitlines() if p.strip()][: cfg.get("n_frames", None)]
+    paths = [REPO / p.strip() for p in lst.read_text().splitlines() if p.strip()][: cfg["n_frames"]]
     frames = [cv2.imread(str(p)) for p in paths]
     if missing := [p for p, f in zip(paths, frames, strict=True) if f is None]:
         raise SystemExit(
@@ -57,10 +57,10 @@ def out_dir(device: str, name: str, suffix: str = "") -> Path:
 
 def run_idle(cfg: dict) -> Path:
     """>= 60 s with nothing running: P_idle for the energy formula (p.30)."""
-    mon = Monitor(cfg.get("sample_period_s", 0.5))
+    mon = Monitor(cfg["sample_period_s"])
     t0 = time.time()
     mon.start()
-    time.sleep(cfg.get("idle_s", 60))
+    time.sleep(cfg["idle_s"])
     rows = mon.stop()
     d = out_dir(cfg["device"], "idle")
     pd.DataFrame(rows).to_csv(d / "system.csv", index=False)
@@ -72,13 +72,13 @@ def run_idle(cfg: dict) -> Path:
 def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rate: float | None = None) -> Path:
     frames = load_frames(cfg)
     t_load = time.perf_counter()
-    det = load_variant(variant, conf=cfg.get("conf", 0.25), iou=cfg.get("iou", 0.45))
+    det = load_variant(variant, conf=cfg["conf"], iou=cfg["iou"])
     load_s = time.perf_counter() - t_load  # cold start: model file -> ready (p.7)
 
-    mon = Monitor(cfg.get("sample_period_s", 0.5))
+    mon = Monitor(cfg["sample_period_s"])
     mon.start()
     rows, i = [], 0
-    warmup, duration, min_frames = cfg.get("warmup_frames", 50), cfg.get("duration_s", 60), cfg.get("min_frames", 300)
+    warmup, duration, min_frames = cfg["warmup_frames"], cfg["duration_s"], cfg["min_frames"]
     t_steady = time.time() if warmup == 0 else None
     next_tick = time.perf_counter()
     while True:
