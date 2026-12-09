@@ -79,21 +79,21 @@ def read_manifest(path: Path = MANIFEST) -> dict:
     return (yaml.safe_load(path.read_text()) or {}).get("variants") or {}
 
 
-def load_variant(name: str, conf=0.25, iou=0.45, max_det=300, manifest=MANIFEST, model_dir=MODEL_DIR) -> Detector:
+def load_variant(name: str, conf=0.25, iou=0.45, max_det=300) -> Detector:
     """Build the Detector for one variant of models/manifest.yaml, after checking the file's checksum."""
-    variants = read_manifest(manifest)
+    variants = read_manifest()
     if name not in variants:
-        raise KeyError(f"unknown variant {name!r}: not in {manifest} (check the spelling, or build it: models/README.md)")
+        raise KeyError(f"unknown variant {name!r}: not in {MANIFEST} (check the spelling, or build it: models/README.md)")
     v = variants[name]
     path = None
     if v.get("file"):
-        path = Path(model_dir) / v["file"]
+        path = MODEL_DIR / v["file"]
         if not path.exists():
             raise FileNotFoundError(f"{path} missing: on the VM download it (bash models/fetch.sh), on a Pi copy it (setup/bundle.sh)")
         if v.get("sha256") and sha256(path) != v["sha256"]:
             raise ValueError(f"{path} checksum differs from manifest: wrong or corrupted file")
     head_opts = {"normalized": v.get("normalized_boxes", False)}
     if v.get("anchors"):
-        head_opts["anchors"] = np.load(Path(model_dir) / v["anchors"])
+        head_opts["anchors"] = np.load(MODEL_DIR / v["anchors"])
     backend = get_backend(v["backend"])(path, **v.get("backend_opts", {}))
     return Detector(backend, v["head"], v.get("input_size", 0), conf, iou, max_det, **head_opts)
