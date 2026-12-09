@@ -8,6 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export PYTHONPATH="" PYTHONIOENCODING=utf-8
 PY=.venv/bin/python
 CALIB=data/splits/coco-calib.txt
+EVAL=(--split data/splits/coco-eval.txt --ann data/coco/annotations/coco-eval-subset.json)
 
 if [[ "${1:-}" == models ]]; then  # models/README.md
 $PY -c "import litert_torch" 2>/dev/null || { echo "[XX] no export tools in .venv (ARM?): bash models/fetch.sh instead"; exit 1; }
@@ -20,11 +21,12 @@ $PY models/compile_oak.py --variant yolov8n-coco-640-fp32-onnx
 $PY models/compile_oak.py --variant ssdlite-coco-320-fp32-onnx
 $PY models/compile_hailo.py --zoo yolov8n
 elif [[ "${1:-}" == measure ]]; then  # accuracy on 500 COCO images, then latency (idle + variants x reps, interleaved)
-for v in $(grep -E '^\s+- ' bench/configs/vm-dev.yaml | awk '{print $2}' | grep -v '^hsv-'); do
-  $PY bench/accuracy.py --skip-unchanged --device vm --variant "$v" --split data/splits/coco-eval.txt --ann data/coco/annotations/coco-eval-subset.json
+for v in $($PY -c "import yaml; print(*yaml.safe_load(open('bench/configs/vm-dev.yaml'))['variants'])"); do
+  [[ $v == hsv-* ]] && continue  # no accuracy for the HSV baseline
+  $PY bench/accuracy.py --skip-unchanged --device vm --variant "$v" "${EVAL[@]}"
 done
 # FP32 reference for the Hailo .hef files, scored like them: boxes under 0.2 dropped (protocol §3)
-$PY bench/accuracy.py --skip-unchanged --device vm --variant yolov8n-coco-640-fp32-onnx --min-score 0.2 --split data/splits/coco-eval.txt --ann data/coco/annotations/coco-eval-subset.json
+$PY bench/accuracy.py --skip-unchanged --device vm --variant yolov8n-coco-640-fp32-onnx --min-score 0.2 "${EVAL[@]}"
 $PY bench/sweep.py --config bench/configs/vm-dev.yaml
 $PY bench/analyze.py
 $PY bench/mission.py --device vm  # dry run: every robot config read from the VM results
