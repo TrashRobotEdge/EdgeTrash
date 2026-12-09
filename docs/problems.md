@@ -36,15 +36,15 @@ Numbers marked *(one-off check)* come from one interactive check, with no script
 
 ### 2026-11-26: Hailo compiler not available yet (benchmark kit, issue #43). Solved 26/11: DFC 3.33.0 installed
 - **Symptom:** we can't build our own `.hef`.
-- **Diagnosis:** the Dataflow Compiler is behind a Hailo Developer Zone login (registration in progress). It must be **DFC 3.33.0**: Hailo Model Zoo v2.17's changelog pairs it with HailoRT 4.23.0, the version Raspberry Pi OS Trixie ships. Hailo also recommends ≥ 16 GB RAM for the DFC; the VM has 12 GB (to see if it's enough for a nano model).
+- **Diagnosis:** the Dataflow Compiler is behind a Hailo Developer Zone login (registration in progress). It must be **DFC 3.33.0**: Hailo Model Zoo v2.17's changelog pairs it with HailoRT 4.23.0, the version Raspberry Pi OS Trixie ships. Hailo also recommends ≥ 16 GB RAM for the DFC (the VM has 12 GB; our nano model compiled on it).
 - **Alternatives:** wait · Hailo's pre-compiled zoo `.hef` · compile on a teammate's bigger machine.
-- **Chosen (for now):** `models/compile_hailo.py --zoo yolov8n` fetches Hailo's Model Zoo v2.17 `yolov8n.hef` for Hailo-8L, so the class-day hello-world works. It is a **vendor reference**, never a result about our models. `compile_hailo.py` (our ONNX → `.hef`) is ready for when the wheel arrives. Not covered by the zoo recipes: YOLOv5nu, SSDLite.
+- **Chosen (for now):** `models/compile_hailo.py --zoo yolov8n` fetches Hailo's Model Zoo v2.17 `yolov8n.hef` for Hailo-8L, so the class-day hello-world works. It is a **vendor reference**, never a result about our models. Our own ONNX → `.hef` goes through `compile_hailo.py` ([ADR 0002](decisions/0002-hailo-calibration.md)). Not covered by the zoo recipes: YOLOv5nu, SSDLite.
 
 ### 2026-11-26: no FP16 TFLite for the YOLO models (benchmark kit)
 - **Symptom:** `export(format="tflite", quantize=16)` fails: "quantize=16 (FP16) is not supported; format='litert' supports 8, w8a16, w8a32, 32".
 - **Diagnosis:** Ultralytics 8.4 moved TFLite export to litert-torch, which has no FP16 mode. Also: its TFLite input stays **NCHW** (PyTorch layout), so the TFLite backend reads the layout from the model instead of assuming NHWC.
 - **Alternatives:** convert YOLO with onnx2tf just for FP16 · skip FP16 on LiteRT for YOLO.
-- **Chosen:** skip for now (cell marked "?" in the protocol), because using a second converter for one cell would make precision and converter change together. Revisit if the team wants FP16 on the Pi 5 (Cortex-A76 has FP16 arithmetic, the Pi 4's A72 doesn't).
+- **Chosen:** skip (cell marked ✗ in the protocol), because using a second converter for one cell would make precision and converter change together. Revisit if the team wants FP16 on the Pi 5 (Cortex-A76 has FP16 arithmetic, the Pi 4's A72 doesn't).
 
 ### 2026-11-26: pruning crashed inside torch-pruning (benchmark kit, issue #28)
 - **Symptom:** `IndexError: index 384 is out of bounds for dimension 0 with size 256` in `pruner.step()`.
