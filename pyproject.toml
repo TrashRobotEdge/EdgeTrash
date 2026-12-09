@@ -27,6 +27,7 @@ bench = [  # analysis only: never touches a measured number
     "matplotlib==3.10.9",
     "pycocotools==2.0.11",    # COCO mAP, current
 ]
+data = ["kagglehub==1.0.2"]  # data/build_cans.py. fiftyone==1.22.1 (Open Images) is not here: it needs opencv-python-headless < 5
 # VM / laptop only: training, export, compilation
 models = [
     "torch==2.14.1",          # litert-torch 0.10 needs < 2.15. CPU wheels: --extra-index-url https://download.pytorch.org/whl/cpu
