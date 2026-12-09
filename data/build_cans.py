@@ -154,11 +154,16 @@ def swim3(raw: Path):
     # Old_version has the 10 classes of classes.txt; the other folders only Plastic / Paper / Metal.
     # Names with "_aug" are Roboflow copies of another image: they would leak between train and val.
     if not (raw / "Old_version").exists():
+        # clone next to raw and rename when done: a half-finished clone would make the re-run fail
+        tmp = raw.with_name(raw.name + ".tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
         subprocess.run(
-            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", "https://github.com/Burhan-Ahmed/SWiM3-Dataset", str(raw)],
+            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", "https://github.com/Burhan-Ahmed/SWiM3-Dataset", str(tmp)],
             check=True,
         )
-        subprocess.run(["git", "-C", str(raw), "sparse-checkout", "set", "--no-cone", "/Old_version", "/classes.txt"], check=True)
+        subprocess.run(["git", "-C", str(tmp), "sparse-checkout", "set", "--no-cone", "/Old_version", "/classes.txt"], check=True)
+        shutil.rmtree(raw, ignore_errors=True)
+        tmp.rename(raw)
     names = re.findall(r"'(\w+)'", (raw / "classes.txt").read_text(encoding="utf-8"))
     can_id, drop_ids = names.index("Can"), {names.index("Metalcap")}  # SprayCans is not in this version's classes
     items, dropped = [], 0
