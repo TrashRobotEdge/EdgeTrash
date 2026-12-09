@@ -21,11 +21,13 @@ Known gaps (see [docs/problems.md](../docs/problems.md)): no FP16 TFLite (litert
 
 ```bash
 git clone https://github.com/TrashRobotEdge/EdgeTrash && cd EdgeTrash
+pip install fiftyone==1.22.1 kagglehub==1.0.2       # data build first: fiftyone wants opencv < 5, the repo pins 5.1
+python data/build_cans.py                           # 4 sources -> data/cans/, splits, data/cans.sha256
 pip install -e ".[models]"
-python data/build_cans.py                                    # writes data/cans.yaml
 python models/train.py --arch yolov8n --data data/cans.yaml
 python models/train.py --arch ssdlite --data data/cans.yaml
-cp models/files/*-cans.pt /content/drive/MyDrive/            # after drive.mount, or download them
+zip -r /content/drive/MyDrive/cans.zip models/files/*-cans.pt data/splits/cans-*.txt data/cans.sha256 \
+  data/cans/val.json data/cans/images/val data/cans/labels/val   # after drive.mount
 ```
 
-Then export on the VM with `models/export.py` (table above), after copying the `.pt` files into `models/files/`.
+Back on the VM: unzip at the repo root, `sha256sum -c --ignore-missing data/cans.sha256` (only val came back: it holds the INT8 calibration and accuracy images), commit the splits + `data/cans.sha256`, then export with `models/export.py` (table above).
