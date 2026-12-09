@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 import torch_pruning as tp
 
-from common import MODEL_DIR, REPO
+from common import MODEL_DIR, REPO, ULTRALYTICS, pretrained, tag_of
 from pruning import split_c2f
 
 
@@ -45,7 +45,7 @@ def prune(model: torch.nn.Module, size: int, target: float, steps: int = 20):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--arch", required=True, choices=["yolov5nu", "yolov8n", "yolo11n"])
+    ap.add_argument("--arch", required=True, choices=sorted(ULTRALYTICS))
     ap.add_argument("--weights", default="coco")
     ap.add_argument("--size", type=int, default=640)
     ap.add_argument("--target", type=float, default=0.5, help="keep at most this fraction of the MACs")
@@ -56,7 +56,7 @@ def main():
     from ultralytics import YOLO
     from ultralytics.models.yolo.detect import DetectionTrainer
 
-    yolo = YOLO(f"{args.arch}.pt" if args.weights == "coco" else args.weights)
+    yolo = YOLO(pretrained(args.arch) if args.weights == "coco" else args.weights)
     model = yolo.model.float().eval()
     split_c2f(model)
     for p in model.parameters():
@@ -82,8 +82,7 @@ def main():
         )
         model = yolo.trainer.model
 
-    tag = "coco" if args.weights == "coco" else Path(args.weights).stem.split("-", 1)[-1]
-    out = MODEL_DIR / f"{args.arch}-{tag}_p{round(100 * (1 - kept))}{'ft' if args.data else ''}.pt"  # ft = fine-tuned
+    out = MODEL_DIR / f"{args.arch}-{tag_of(args.weights)}_p{round(100 * (1 - kept))}{'ft' if args.data else ''}.pt"  # ft = fine-tuned
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     torch.save({"model": model.half(), "train_args": {"imgsz": args.size}, "pruned_macs_kept": kept, "fine_tuned": bool(args.data)}, out)
     print(f"[prune] {out}")

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import blobconverter
 
-from common import MODEL_DIR, model_path, register
+from common import MODEL_DIR, inherited, model_path, register
 from edgetrash.detector import read_manifest
 
 OPENVINO = "2022.1"  # last version blobconverter offers for Myriad X
@@ -39,7 +39,7 @@ def main():
             use_cache=False,
         )
         shutil.copy(Path(blob), out)
-    keep = {k: v[k] for k in ("arch", "weights", "input_size", "head", "classes", "anchors") if k in v}
+    keep = inherited(v)
     register(
         name,
         out,

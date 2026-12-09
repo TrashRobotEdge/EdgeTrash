@@ -20,18 +20,11 @@ from pathlib import Path
 
 import numpy as np
 
-from common import calib_tensors, model_path, pretrained, read_list, register
+from common import CALIB_LIMIT, ULTRALYTICS, calib_tensors, model_path, pretrained, read_list, register, tag_of
 from edgetrash.detector import MODEL_DIR, read_manifest
 
-ULTRALYTICS = {"yolov5nu", "yolov8n", "yolo11n"}
 TARGETS = ("onnx-fp32", "onnx-int8", "tflite-fp32", "tflite-int8")  # no tflite-fp16: litert-torch exports none
-CALIB_LIMIT = 200  # images; keeps export to a few minutes
-# TFLite for every arch: litert-torch, one .tflite per call ("int8" = static int8 weights + activations).
 PKGS = ("ultralytics", "torch", "torchvision", "onnx", "onnxruntime", "litert-torch", "ai-edge-litert", "ai-edge-quantizer")
-
-
-def tag_of(weights: str) -> str:
-    return "coco" if weights == "coco" else Path(weights).stem.split("-", 1)[-1]
 
 
 def one(folder: Path, suffix: str) -> Path:
@@ -178,6 +171,7 @@ def ssdlite_litert(args, precision: str, out: Path) -> None:
 
 
 def export_tflite(args, base: str, precisions: list[str]) -> dict[str, Path]:
+    # TFLite for every arch: litert-torch, one .tflite per call ("int8" = static int8 weights + activations).
     outs = {}
     for p in precisions:
         outs[p] = model_path(f"{base}-{p}-tflite", "tflite")
@@ -208,13 +202,13 @@ def main():
     if any(t.endswith("int8") for t in args.to) and not args.calib:
         p.error("--calib is needed for int8 targets")
     base = f"{args.arch}-{tag_of(args.weights)}-{args.size}"
-    common = {"arch": args.arch, "weights": args.weights, "input_size": args.size}
+    shared = {"arch": args.arch, "weights": args.weights, "input_size": args.size}
     calib = {"calib": str(args.calib), "calib_images": CALIB_LIMIT} if args.calib else {}
 
     known = read_manifest().get(f"{base}-fp32-onnx")
     if "onnx-fp32" in args.to or not known or not (MODEL_DIR / known["file"]).exists():
         fp32, extra = export_onnx(args, f"{base}-fp32-onnx")
-        register(f"{base}-fp32-onnx", fp32, PKGS, backend="onnx", precision="fp32", **common, **extra)
+        register(f"{base}-fp32-onnx", fp32, PKGS, backend="onnx", precision="fp32", **shared, **extra)
     else:  # reuse it: the INT8 / TFLite variants then all come from the same FP32 file
         fp32 = MODEL_DIR / known["file"]
         extra = {k: known[k] for k in ("head", "classes", "anchors") if k in known}
@@ -222,7 +216,7 @@ def main():
         out = model_path(f"{base}-int8-onnx", "onnx")
         exclude = yolo_decode_nodes(fp32) if args.arch in ULTRALYTICS else []
         quantize_onnx(fp32, out, args.size, args.calib, exclude)
-        register(f"{base}-int8-onnx", out, PKGS, backend="onnx", precision="int8", float_nodes=len(exclude), **common, **extra, **calib)
+        register(f"{base}-int8-onnx", out, PKGS, backend="onnx", precision="int8", float_nodes=len(exclude), **shared, **extra, **calib)
     tflite = [t.split("-")[1] for t in args.to if t.startswith("tflite")]
     if tflite:
         for precision, out in export_tflite(args, base, tflite).items():
@@ -233,7 +227,7 @@ def main():
                 backend="tflite",
                 precision=precision,
                 normalized_boxes=args.arch in ULTRALYTICS,
-                **common,
+                **shared,
                 **extra,
                 **(calib if precision == "int8" else {}),
             )

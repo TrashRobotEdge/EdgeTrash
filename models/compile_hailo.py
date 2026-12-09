@@ -18,11 +18,10 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from common import MODEL_DIR, model_path, read_list, register
+from common import CALIB_LIMIT, MODEL_DIR, model_path, read_list, register
 from edgetrash.detector import read_manifest
 
 ZOO_NAME = {"yolov8n": "yolov8n", "yolo11n": "yolov11n"}  # yolov5nu / ssdlite: no zoo recipe (docs/problems.md)
-CALIB_LIMIT = 200
 OPT_LEVEL = re.compile(r"Reducing optimization level to (\d)")  # the DFC's own warning
 # Zoo v2.17 recipes (yolov8n, yolov11n .alls): nms_postprocess(..., engine=cpu), nms_scores_th 0.2, nms_iou_th 0.7.
 # Baked into the .hef: boxes under 0.2 never reach us, and the NMS runs in HailoRT on the Pi's CPU, not on the chip.
@@ -45,7 +44,7 @@ def head_convs(onnx_file: Path) -> list[str]:
     return [n for _, _, n in convs]  # per scale: box (cv2) then class (cv3)
 
 
-def run_logged(cmd: list[str], cwd: Path) -> str:
+def run_logged(cmd: list[str], cwd: Path) -> tuple[str, int]:
     """Run hailomz, show its output, return what it actually used: optimization level, calibration images."""
     level, n_calib = "default", None
     with subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
