@@ -1,6 +1,6 @@
 # Benchmark protocol
 
-> Written **before** measuring (Benchmarking p.21). Built from the team's draft (26/11) + feedback grounded in the slides (end of this file).
+> Written **before** measuring (Benchmarking p.21).
 > Rule: every number is **derived** (formula shown), **measured** (command + results file), or marked **to decide** / **to measure**.
 > Slide refs: "p.N" = `edge-ai-labs/Benchmarking.pdf`, "EA1 p.N" = `EA1-edge_ai_intro.pdf`, "AS1 p.N" = `AS1-autonomous_systems_introduction.pdf`.
 
@@ -124,29 +124,3 @@ Per device: `python bench/sweep.py --config bench/configs/<device>.yaml`.
 
 ## 8. Report (p.35, p.37)
 Repository = the reproducibility package: code, configs, raw logs, one command per step (README). Every `meta.json` records commit, command, OS, kernel, board, governor, runtime versions and the model's manifest entry (checksum + the command that built it). Threats to validity go in the report: replayed frames vs camera (OAK replay adds a USB upload), VM dry run ≠ device results, confounded precision/device on Hailo/OAK, COCO vs our data (object count changes post-processing time), sim mission ≠ real detector recall.
-
----
-
-## Feedback on the team draft (26/11) and what changed
-Good instincts: it already covers the p.23 dimensions (real-time, energy, thermal, cost, quality, robustness). Three structural fixes:
-1. The draft mixed **requirements** (step 1), **variables** (step 3, e.g. colour vs grayscale) and **metrics** (step 4). They are now split into the 8 steps (p.21).
-2. "P95" was used everywhere. P95 is a **latency percentile** (p.34). Precision and recall are not percentiles: they're measured once per config on the test set.
-3. Numbers are **derived from the robot** instead of picked (p.23: "requirements define the axes").
-
-| Draft row | Feedback | Now |
-|---|---|---|
-| Sampling 20–40 fps | Not derived, may fail the Pi 4 for no reason | R1: f ≥ v / d (D1) |
-| Latency < 500 ms, P95 | Good: total latency with p95. But 500 ms = 11 cm at 0.22 m/s | R2 from the stop margin (D2). Timestamps defined (step 4). p50/p95/p99 |
-| Consumption ≥ 1 h | Good idea, needs converting to watts | R4: battery Wh ÷ 1 h − robot draw → perception budget in W |
-| Precision ≥ 95 %, Recall ≥ 95 % | "P95" doesn't apply. 95 % may be unrealistic | R5 + D4/D5: P/R/F1 at a fixed threshold, mAP, on the device output, gate vs FP32 |
-| "Few true labels → precision high" | Right instinct: class imbalance | Negatives in the test set, F1 |
-| Cost < 1000 € total | Total cost doesn't compare configs | R10: cost per config |
-| Ambient 0–50 °C | We can't test that range | R9: datasheet limit + measured temperature/throttling |
-| Min detection distance > 10 cm | Good, linked to FOV + depth min range | R6, OAK spec sheet check |
-| Max detection distance | Good | R7: recall vs distance, depends on input size |
-| Time to crash | Good: p.8 "stability" | R8 |
-| Colour vs grayscale | A variable, not a requirement | D9, optional varied factor |
-| Robustness (light, occlusion, football, rain) | Good idea, too wide | Test-set slices (low light, partly hidden). Rain: out of scope (indoor) |
-| Model factors table | Good: matches p.24 | Step 3 |
-
-**Missing in the draft vs the slides, now in:** throughput vs latency (p.9), dropped frames (p.8; single stream drops none, revisit for L2), peak memory and load time (p.7), model size (p.5), % ops on the accelerator (p.7, fallback pitfall p.19), idle power (p.30), fixed/varied/measured split (p.24).
