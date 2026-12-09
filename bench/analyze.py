@@ -177,9 +177,6 @@ def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
     acc = pd.DataFrame(rows)
-    acc["min_score"] = acc["min_score"].fillna(0.001) if "min_score" in acc else 0.001  # files written before the field existed
-    for col in ("tp", "fp", "fn"):  # counts exist since the Wilson bounds were added
-        acc[col] = acc[col] if col in acc else np.nan
     for name, other in (("precision", "fp"), ("recall", "fn")):
         bounds = [wilson(int(t), int(t + o)) if pd.notna(t) else (np.nan, np.nan) for t, o in zip(acc.tp, acc[other], strict=True)]
         acc[f"{name}_lo"], acc[f"{name}_hi"] = [round(b[0], 4) for b in bounds], [round(b[1], 4) for b in bounds]
