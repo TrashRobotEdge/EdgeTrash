@@ -69,16 +69,10 @@ def run_idle(cfg: dict) -> Path:
     return d
 
 
-def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rate: float | None = None) -> Path:
-    frames = load_frames(cfg)
-    t_load = time.perf_counter()
-    det = load_variant(variant, conf=cfg["conf"], iou=cfg["iou"])
-    load_s = time.perf_counter() - t_load  # cold start: model file -> ready (p.7)
-
-    mon = Monitor(cfg["sample_period_s"])
-    mon.start()
-    rows, i = [], 0
+def measure(det, frames: list, cfg: dict, rate: float | None) -> tuple[list[dict], float | None]:
+    """The timed loop. Returns one row per frame and the unix time the steady state started."""
     warmup, duration, min_frames = cfg["warmup_frames"], cfg["duration_s"], cfg["min_frames"]
+    rows, i = [], 0
     t_steady = time.time() if warmup == 0 else None
     next_tick = time.perf_counter()
     while True:
@@ -103,12 +97,30 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rat
         if i == warmup:
             t_steady = time.time()
         if t_steady and time.time() - t_steady >= duration and i - warmup >= min_frames:
-            break
+            return rows, t_steady
+
+
+def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rate: float | None = None) -> Path:
+    frames = load_frames(cfg)
+    t_load = time.perf_counter()
+    det = load_variant(variant, conf=cfg["conf"], iou=cfg["iou"])
+    load_s = time.perf_counter() - t_load  # cold start: model file -> ready (p.7)
+
+    mon = Monitor(cfg["sample_period_s"])
+    mon.start()
+    rows, t_steady = measure(det, frames, cfg, rate)
     t_end = time.time()
     sys_rows = mon.stop()
+    warmup = cfg["warmup_frames"]
 
-    suffix = f"-{kind}" if kind != "run" else ("" if rep is None else f"-rep{rep}")
-    suffix += f"-{rate:g}hz" if rate else ""
+    if kind != "run":
+        suffix = f"-{kind}"
+    elif rep is not None:
+        suffix = f"-rep{rep}"
+    else:
+        suffix = ""
+    if rate:
+        suffix += f"-{rate:g}hz"
     d = out_dir(cfg["device"], variant, suffix)
     pd.DataFrame(rows).to_csv(d / "frames.csv", index=False)
     pd.DataFrame(sys_rows).to_csv(d / "system.csv", index=False)
@@ -120,7 +132,7 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rat
         "load_s": load_s,
         "t_steady": t_steady,
         "t_end": t_end,
-        "steady_frames": i - warmup,
+        "steady_frames": len(rows) - warmup,
         "backend": det.backend.info(),
         "manifest": read_manifest()[variant],
         "config": cfg,
