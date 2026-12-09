@@ -1,7 +1,5 @@
 # Dataset spec
 
-> Capture protocol written in the "Data capture protocol" issue (S0). Labelling starts in S1.
-
 - **Sensor:** OAK-D Pro (RGB + depth kept together), phone as extra
 - **Classes (rung 1):** `can` (aluminium drink can, any brand). Rung-2 test set: other cans. Negatives: red objects that aren't cans
 - **Size target:** 300–500 labelled images + negatives (protocol D7). The test split counts can **instances**: ≥ 400, so recall has about ±3 pts at 90 % (Wilson 95 %)
@@ -14,8 +12,8 @@
 - **Splits:** train / val / test / **calibration** (calibration disjoint from test), fixed seed, file lists in `data/splits/` (in git)
 - **Formats:** Ultralytics YOLO txt for training (`data/cans.yaml`), COCO json for `bench/accuracy.py` (most labelling tools export both)
 - **Pre-processing (part of the spec):** letterbox to a square, grey 114 padding, bilinear resize, RGB, [0, 1]: `edgetrash/preprocess.py`
-- **Labelling tool + conventions:** TODO (box tight on the can, occlusion rule)
-- **Storage:** outside git (location TODO), versioned
+- **Labelling tool + conventions:** not decided yet ([#17](https://github.com/TrashRobotEdge/EdgeTrash/issues/17)). Open: box tight on the can, occlusion rule
+- **Storage:** outside git, versioned. Location: not decided yet (no issue)
 - **Licence / consent:** our own photos, no faces. Licence of any public data checked before use
 
 ## Public training data
@@ -30,7 +28,7 @@
 
 - Images without a can but with other objects are background (empty label file), at most 10 % of each split: they teach "bottle is not a can"
 - Long side resized to 1280 px, JPEG. Split per source 90 / 10, seed 0. `calib` = 200 images from val, same seed. No test split: the test set is our own frames
-- Needs `pip install -e '.[data]'` (kagglehub; an anonymous test download of another public dataset worked, Drinking Waste itself not tried: if Kaggle asks for a token, set KAGGLE_USERNAME and KAGGLE_KEY). Open Images needs `pip install fiftyone==1.22.1` on top, in its own venv or on Colab: it wants opencv-python-headless < 5, we pin 5.1
+- Needs `pip install fiftyone==1.22.1 kagglehub==1.0.2`, in its own venv or on Colab ([steps](../models/README.md#train-on-colab-no-gpu-on-the-vms)): fiftyone wants opencv-python-headless < 5, we pin 5.1. Kaggle (Drinking Waste, not tried yet): if it asks for a token, set KAGGLE_USERNAME and KAGGLE_KEY. An anonymous download of another public dataset worked
 - Roboflow sets skipped (need an account)
 
 Measured counts (`--sources taco`, 09/12; kept images, can boxes, background images, dropped = ambiguous + background over the cap):
@@ -38,7 +36,7 @@ Measured counts (`--sources taco`, 09/12; kept images, can boxes, background ima
 | Source | Images | Can boxes | Background | Dropped |
 |---|---|---|---|---|
 | TACO | 164 | 227 | 15 | 1336 |
-| Open Images, Drinking Waste, SWiM3 | not run yet | | | |
+| Open Images, Drinking Waste, SWiM3 | not run yet: filled from the first full run's printout (date + command) | | | |
 
 ## COCO dry run (until our data exists)
 `bash setup/setup.sh --config vm-dev` downloads COCO val2017 into `data/coco/` (ignored) and runs `python data/coco_splits.py`: 500 eval, 200 calibration (disjoint), 100 bench frames (first 100 of eval), seed 0. `data/coco_eval.py make` writes the eval annotation subset (with each image's URL + sha256); on a Pi, `data/coco_eval.py fetch` downloads the images. COCO terms (cocodataset.org): annotations CC BY 4.0, images under the Flickr terms of use. Used only to test the pipeline, images never redistributed (not in git, releases or the USB bundle; the bundle carries only the annotation subset).
