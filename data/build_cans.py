@@ -72,12 +72,11 @@ def taco(raw: Path):
             dropped += 1
             continue
         w, h = im["width"], im["height"]
-        boxes = [
-            ((x + bw / 2) / w, (y + bh / 2) / h, bw / w, bh / h)
-            for a in anns
-            if names[a["category_id"]] == "Drink can"
-            for x, y, bw, bh in [a["bbox"]]
-        ]
+        boxes = []
+        for a in anns:
+            if names[a["category_id"]] == "Drink can":
+                x, y, bw, bh = a["bbox"]
+                boxes.append(((x + bw / 2) / w, (y + bh / 2) / h, bw / w, bh / h))
         items.append((im["file_name"].removesuffix(".jpg"), path, boxes))
     return items, dropped
 
@@ -99,7 +98,10 @@ def oi(raw: Path):
             if any(d.IsGroupOf for d in dets):  # one box around several cans
                 dropped += 1
                 continue
-            boxes = [(x + w / 2, y + h / 2, w, h) for d in dets for x, y, w, h in [d.bounding_box]]
+            boxes = []
+            for d in dets:
+                x, y, w, h = d.bounding_box
+                boxes.append((x + w / 2, y + h / 2, w, h))
             items.append((Path(s.filepath).stem, Path(s.filepath), boxes))
     return items, dropped
 
@@ -112,14 +114,17 @@ def read_rows(label_file: Path) -> list[tuple[int, tuple]]:
 def find_image(label_file: Path) -> Path | None:
     stem = label_file.with_suffix("")
     images = Path(str(stem).replace("/labels/", "/images/"))
-    return next((p for s in IMAGE_SUFFIXES for p in [images.with_suffix(s)] if p.exists()), None)
+    for suffix in IMAGE_SUFFIXES:
+        if images.with_suffix(suffix).exists():
+            return images.with_suffix(suffix)
+    return None
 
 
 def dw(raw: Path):
     try:
         import kagglehub
     except ImportError:
-        raise SystemExit("Drinking Waste needs kagglehub: pip install -e '.[data]'") from None
+        raise SystemExit("Drinking Waste needs kagglehub: pip install kagglehub==1.0.2") from None
     os.environ.setdefault("KAGGLEHUB_CACHE", str(raw))
     try:
         root = Path(kagglehub.dataset_download("arkadiyhacks/drinking-waste-classification"))
@@ -130,7 +135,14 @@ def dw(raw: Path):
         ) from e
     import yaml
 
-    names = next(n for f in sorted(root.rglob("*.yaml")) if "names" in (n := yaml.safe_load(f.read_text(encoding="utf-8"))))["names"]
+    names = None
+    for f in sorted(root.rglob("*.yaml")):
+        content = yaml.safe_load(f.read_text(encoding="utf-8"))
+        if "names" in content:
+            names = content["names"]
+            break
+    if names is None:
+        raise SystemExit(f"dw: no *.yaml with a `names` list in {root}, check the download layout")
     names = list(names.values()) if isinstance(names, dict) else names
     can_id = next(i for i, n in enumerate(names) if "alu" in n.lower())
     items = []
@@ -147,11 +159,16 @@ def swim3(raw: Path):
     # Old_version has the 10 classes of classes.txt; the other folders only Plastic / Paper / Metal.
     # Names with "_aug" are Roboflow copies of another image: they would leak between train and val.
     if not (raw / "Old_version").exists():
+        # clone next to raw and rename when done: a half-finished clone would make the re-run fail
+        tmp = raw.with_name(raw.name + ".tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
         subprocess.run(
-            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", "https://github.com/Burhan-Ahmed/SWiM3-Dataset", str(raw)],
+            ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", "https://github.com/Burhan-Ahmed/SWiM3-Dataset", str(tmp)],
             check=True,
         )
-        subprocess.run(["git", "-C", str(raw), "sparse-checkout", "set", "--no-cone", "/Old_version", "/classes.txt"], check=True)
+        subprocess.run(["git", "-C", str(tmp), "sparse-checkout", "set", "--no-cone", "/Old_version", "/classes.txt"], check=True)
+        shutil.rmtree(raw, ignore_errors=True)
+        tmp.rename(raw)
     names = re.findall(r"'(\w+)'", (raw / "classes.txt").read_text(encoding="utf-8"))
     can_id, drop_ids = names.index("Can"), {names.index("Metalcap")}  # SprayCans is not in this version's classes
     items, dropped = [], 0
@@ -212,43 +229,12 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sources", nargs="+", choices=sorted(SOURCES), default=list(SOURCES))
-    ap.add_argument("--raw", type=Path, default=REPO / "data/raw", help="download cache")
-    ap.add_argument("--out", type=Path, default=REPO / "data/cans")
-    args = ap.parse_args()
-
-    shutil.rmtree(args.out, ignore_errors=True)
-    files = {"train": [], "val": []}  # image paths relative to the repo
-    written, rows = {}, []
-    for name in args.sources:
-        items, dropped = SOURCES[name](args.raw / name)
-        train, val, capped = split(items)
-        n_images = n_boxes = n_bg = 0
-        for part, chosen in (("train", train), ("val", val)):
-            for key, src, boxes in chosen:
-                dest = args.out / "images" / part / (re.sub(r"[^\w.-]", "_", f"{name}_{key}") + ".jpg")
-                result = write_image(src, dest, boxes)
-                if result is None:
-                    dropped += 1
-                    continue
-                files[part].append(dest.relative_to(REPO))
-                written[dest.name] = result
-                n_images, n_boxes, n_bg = n_images + 1, n_boxes + len(result[2]), n_bg + (not boxes)
-        rows.append((name, n_images, n_boxes, n_bg, dropped + capped))
-
-    splits = REPO / "data/splits"
-    splits.mkdir(exist_ok=True)
-    lists = {part: sorted(str(p) for p in paths) for part, paths in files.items()}
-    lists["calib"] = sorted(random.Random(SEED).sample(lists["val"], min(N_CALIB, len(lists["val"]))))
-    for part, paths in lists.items():
-        (splits / f"cans-{part}.txt").write_text("".join(p + "\n" for p in paths), encoding="utf-8")
-
+def write_coco_val(val_json: Path, val_paths, written):
+    """COCO ground truth of the val split, for bench/accuracy.py."""
     images, annotations = [], []
-    for i, path in enumerate(lists["val"], 1):
-        w, h, boxes = written[Path(path).name]
-        images.append({"id": i, "file_name": Path(path).name, "width": w, "height": h})
+    for i, image_path in enumerate(val_paths, 1):
+        w, h, boxes = written[Path(image_path).name]
+        images.append({"id": i, "file_name": Path(image_path).name, "width": w, "height": h})
         for cx, cy, bw, bh in boxes:
             annotations.append(
                 {
@@ -261,10 +247,57 @@ def main():
                 }
             )
     coco = {"images": images, "annotations": annotations, "categories": [{"id": 1, "name": "can"}]}
-    (args.out / "val.json").write_text(json.dumps(coco), encoding="utf-8")
+    val_json.write_text(json.dumps(coco), encoding="utf-8")
 
-    checked = sorted(p for d in ("images", "labels") for p in (args.out / d).rglob("*") if p.is_file())
+
+def write_checksums(out: Path):
+    checked = sorted(p for d in ("images", "labels") for p in (out / d).rglob("*") if p.is_file())
     (REPO / "data/cans.sha256").write_text("".join(f"{sha256(p)}  {p.relative_to(REPO)}\n" for p in checked), encoding="utf-8")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--sources", nargs="+", choices=sorted(SOURCES), default=list(SOURCES))
+    ap.add_argument("--raw", type=Path, default=REPO / "data/raw", help="download cache")
+    ap.add_argument("--out", type=Path, default=REPO / "data/cans")
+    args = ap.parse_args()
+    args.out = args.out.resolve()
+    if not args.out.is_relative_to(REPO):  # the split lists store paths relative to the repo
+        raise SystemExit(f"--out must be inside the repo ({REPO}), got {args.out}")
+
+    shutil.rmtree(args.out, ignore_errors=True)
+    files = {"train": [], "val": []}  # image paths relative to the repo
+    written, rows = {}, []
+    for name in args.sources:
+        items, dropped = SOURCES[name](args.raw / name)
+        if not items:
+            raise SystemExit(f"{name}: 0 images, check the download layout in {args.raw / name}")
+        train, val, capped = split(items)
+        n_images = n_boxes = n_bg = 0
+        for part, chosen in (("train", train), ("val", val)):
+            for key, src, boxes in chosen:
+                dest = args.out / "images" / part / (re.sub(r"[^\w.-]", "_", f"{name}_{key}") + ".jpg")
+                result = write_image(src, dest, boxes)
+                if result is None:
+                    dropped += 1
+                    continue
+                files[part].append(dest.relative_to(REPO))
+                written[dest.name] = result
+                n_images += 1
+                n_boxes += len(result[2])
+                if not boxes:
+                    n_bg += 1
+        rows.append((name, n_images, n_boxes, n_bg, dropped + capped))
+
+    splits = REPO / "data/splits"
+    splits.mkdir(exist_ok=True)
+    lists = {part: sorted(str(p) for p in paths) for part, paths in files.items()}
+    lists["calib"] = sorted(random.Random(SEED).sample(lists["val"], min(N_CALIB, len(lists["val"]))))
+    for part, paths in lists.items():
+        (splits / f"cans-{part}.txt").write_text("".join(p + "\n" for p in paths), encoding="utf-8")
+
+    write_coco_val(args.out / "val.json", lists["val"], written)
+    write_checksums(args.out)
 
     print(f"{'source':8} {'images':>7} {'can boxes':>10} {'background':>11} {'dropped':>8}")
     for row in rows:
