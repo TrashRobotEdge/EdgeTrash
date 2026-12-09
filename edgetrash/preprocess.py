@@ -23,6 +23,7 @@ def letterbox(frame: np.ndarray, size: int) -> tuple[np.ndarray, Letterbox]:
     nh, nw = round(h * scale), round(w * scale)
     resized = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
     pad_y, pad_x = (size - nh) / 2, (size - nw) / 2
+    # same rounding as Ultralytics' LetterBox (-0.1 then round), so odd padding splits the same way
     top, left = round(pad_y - 0.1), round(pad_x - 0.1)
     out = cv2.copyMakeBorder(
         resized,

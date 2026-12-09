@@ -23,6 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+import yaml  # noqa: E402
 from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter  # noqa: E402
 
 from edgetrash.detector import read_manifest  # noqa: E402
@@ -30,7 +31,7 @@ from meta import RAW, REPO  # noqa: E402
 from power import load_meter_csv  # noqa: E402
 
 OUT, FIG = REPO / "results", REPO / "results" / "figures"
-GATE_POINTS = 1.0  # max mAP@0.5:0.95 drop vs FP32, in points (p.31 "e.g. > 1 % drop"): see docs/protocol.md
+PROTOCOL = yaml.safe_load((REPO / "bench/protocol.yaml").read_text(encoding="utf-8"))
 # Reference categorical palette (dataviz skill), fixed order: colour follows the variant, never its rank.
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 INK, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
@@ -110,11 +111,12 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
 
 
 def stability(run_dir: Path, row: dict) -> dict:
-    """R8: does p95 drift over a long run? First vs last 5 min of the steady state."""
+    """R8: does p95 drift over a long run? First vs last stability_window_s (5 min) of the steady state."""
     frames = pd.read_csv(run_dir / "frames.csv")
     steady = frames[~frames.warmup]
     t = steady.t_unix - steady.t_unix.iloc[0]
-    first, last = steady.total_ms[t < 300].quantile(0.95), steady.total_ms[t > t.iloc[-1] - 300].quantile(0.95)
+    win = PROTOCOL["stability_window_s"]
+    first, last = steady.total_ms[t < win].quantile(0.95), steady.total_ms[t > t.iloc[-1] - win].quantile(0.95)
     return {
         **{k: row[k] for k in ("device", "variant", "rate_hz", "throttled", "temp_max_c")},
         "minutes": round(t.iloc[-1] / 60, 1),
@@ -177,9 +179,6 @@ def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
     acc = pd.DataFrame(rows)
-    acc["min_score"] = acc["min_score"].fillna(0.001) if "min_score" in acc else 0.001  # files written before the field existed
-    for col in ("tp", "fp", "fn"):  # counts exist since the Wilson bounds were added
-        acc[col] = acc[col] if col in acc else np.nan
     for name, other in (("precision", "fp"), ("recall", "fn")):
         bounds = [wilson(int(t), int(t + o)) if pd.notna(t) else (np.nan, np.nan) for t, o in zip(acc.tp, acc[other], strict=True)]
         acc[f"{name}_lo"], acc[f"{name}_hi"] = [round(b[0], 4) for b in bounds], [round(b[1], 4) for b in bounds]
@@ -191,7 +190,7 @@ def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
     acc["drop_points"] = [
         round(100 * (ref.get((r, s), np.nan) - m), 2) for r, s, m in zip(acc.reference, acc.min_score, acc.map50_95, strict=True)
     ]
-    acc["gate_pass"] = acc.drop_points.le(GATE_POINTS).where(acc.drop_points.notna())  # empty = no reference at that min score
+    acc["gate_pass"] = acc.drop_points.le(PROTOCOL["gate_points"]).where(acc.drop_points.notna())  # empty = no reference at that min score
     return acc.sort_values(["device", "variant"])
 
 
@@ -320,17 +319,11 @@ def fig_pareto(device: str, summary: pd.DataFrame, acc: pd.DataFrame, label: str
     plt.close(fig)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--meter", type=Path, help="inline meter log, columns t_unix,watts")
-    ap.add_argument("--device", help="only this device")
-    args = ap.parse_args()
-    meter = load_meter_csv(args.meter) if args.meter else None
-    FIG.mkdir(parents=True, exist_ok=True)
-
-    manifest = read_manifest()
+def collect_runs(only_device: str | None, meter: pd.DataFrame | None, manifest: dict):
+    """Read every run under results/raw/. Returns summary rows, stability rows, latency samples and labels per device,
+    and the runs skipped because their model file is not today's."""
     rows, long_runs, samples, labels, dropped = [], [], {}, {}, []
-    for device_dir in sorted(p for p in RAW.iterdir() if p.is_dir() and (not args.device or p.name == args.device)):
+    for device_dir in sorted(p for p in RAW.iterdir() if p.is_dir() and (not only_device or p.name == only_device)):
         idle = idle_power(device_dir, meter)
         for meta in sorted(device_dir.glob("*/*/meta.json")):
             if meta.parent.parent.name in ("idle", "accuracy"):
@@ -346,6 +339,19 @@ def main():
             rows.append(row)
             samples.setdefault(row["device"], {}).setdefault(run_name(row["variant"], row["rate_hz"]), []).extend(total)
             labels[row["device"]] = m["config"].get("label")
+    return rows, long_runs, samples, labels, dropped
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--meter", type=Path, help="inline meter log, columns t_unix,watts")
+    ap.add_argument("--device", help="only this device")
+    args = ap.parse_args()
+    meter = load_meter_csv(args.meter) if args.meter else None
+    FIG.mkdir(parents=True, exist_ok=True)
+
+    manifest = read_manifest()
+    rows, long_runs, samples, labels, dropped = collect_runs(args.device, meter, manifest)
     if long_runs:
         pd.DataFrame(long_runs).to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
     acc = accuracy_table(manifest, dropped)

@@ -16,7 +16,6 @@ leave the device). Their FP32 reference must be scored the same way (written as 
 
 import argparse
 import contextlib
-import hashlib
 import io
 import json
 from pathlib import Path
@@ -27,14 +26,10 @@ from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 
 from edgetrash import load_variant
-from edgetrash.detector import read_manifest
+from edgetrash.detector import read_manifest, sha256
 from meta import RAW, REPO, run_meta
 
 COCO_MIN_SCORE = 0.001  # COCO protocol: keep (almost) every box for mAP
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def category_ids(classes, coco: COCO) -> list[int]:
@@ -47,11 +42,14 @@ def category_ids(classes, coco: COCO) -> list[int]:
     return [by_name[n] for n in classes]
 
 
+def area(b: np.ndarray) -> np.ndarray:
+    return (b[..., 2] - b[..., 0]) * (b[..., 3] - b[..., 1])
+
+
 def iou(box: np.ndarray, boxes: np.ndarray) -> np.ndarray:
     x0, y0 = np.maximum(box[0], boxes[:, 0]), np.maximum(box[1], boxes[:, 1])
     x1, y1 = np.minimum(box[2], boxes[:, 2]), np.minimum(box[3], boxes[:, 3])
     inter = np.clip(x1 - x0, 0, None) * np.clip(y1 - y0, 0, None)
-    area = lambda b: (b[..., 2] - b[..., 0]) * (b[..., 3] - b[..., 1])  # noqa: E731
     return inter / (area(box) + area(boxes) - inter + 1e-9)
 
 
@@ -76,11 +74,37 @@ def precision_recall(dets: list[dict], coco: COCO, image_ids: list[int], conf: f
                 ious = iou(xyxy(x["bbox"]), g) if len(g) else np.zeros(0)
                 j = int(np.argmax(ious)) if len(ious) else -1
                 if j >= 0 and ious[j] >= 0.5 and not used[j]:
-                    used[j], tp = True, tp + 1
+                    used[j] = True
+                    tp += 1
                 else:
                     fp += 1
             fn += int((~used).sum())
     return tp, fp, fn
+
+
+def predict(det, paths: list[Path], coco: COCO, cats: list[int]) -> tuple[list[dict], list[int]]:
+    """Run the detector on every image. Returns COCO-format results and the image ids, in order."""
+    by_file = {im["file_name"]: im["id"] for im in coco.dataset["images"]}
+    results, image_ids = [], []
+    for i, path in enumerate(paths):
+        image_ids.append(by_file[path.name])
+        for d in det(cv2.imread(str(path)))[0]:
+            x0, y0, x1, y1 = d.box
+            results.append({"image_id": image_ids[-1], "category_id": cats[d.cls], "bbox": [x0, y0, x1 - x0, y1 - y0], "score": d.score})
+        if (i + 1) % 100 == 0:
+            print(f"{i + 1}/{len(paths)}")
+    return results, image_ids
+
+
+def coco_map(coco: COCO, results: list[dict], image_ids: list[int]) -> np.ndarray:
+    """COCOeval stats: [0] is mAP@0.5:0.95, [1] is mAP@0.5."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        ev = COCOeval(coco, coco.loadRes(results) if results else COCO(), "bbox")
+        ev.params.imgIds = image_ids
+        ev.evaluate()
+        ev.accumulate()
+        ev.summarize()
+    return ev.stats
 
 
 def main():
@@ -108,24 +132,10 @@ def main():
 
     with contextlib.redirect_stdout(io.StringIO()):
         coco = COCO(str(args.ann))
-    by_file = {im["file_name"]: im["id"] for im in coco.dataset["images"]}
-    cats = category_ids(v["classes"], coco)
-    det = load_variant(args.variant, conf=min_score, max_det=300)
-
+    det = load_variant(args.variant, conf=min_score)
     paths = [REPO / line.strip() for line in args.split.read_text().splitlines() if line.strip()]
-    results, image_ids = [], []
-    for i, path in enumerate(paths):
-        image_ids.append(by_file[path.name])
-        for d in det(cv2.imread(str(path)))[0]:
-            x0, y0, x1, y1 = d.box
-            results.append({"image_id": image_ids[-1], "category_id": cats[d.cls], "bbox": [x0, y0, x1 - x0, y1 - y0], "score": d.score})
-        if (i + 1) % 100 == 0:
-            print(f"{i + 1}/{len(paths)}")
-
-    with contextlib.redirect_stdout(io.StringIO()):
-        ev = COCOeval(coco, coco.loadRes(results) if results else COCO(), "bbox")
-        ev.params.imgIds = image_ids
-        ev.evaluate(), ev.accumulate(), ev.summarize()
+    results, image_ids = predict(det, paths, coco, category_ids(v["classes"], coco))
+    stats = coco_map(coco, results, image_ids)
     tp, fp, fn = precision_recall(results, coco, image_ids, args.conf)
     p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
     f1 = 2 * p * r / max(p + r, 1e-9)
@@ -135,8 +145,8 @@ def main():
         "n_images": len(paths),
         "ann": str(args.ann),
         **inputs,
-        "map50_95": round(float(ev.stats[0]), 4),
-        "map50": round(float(ev.stats[1]), 4),
+        "map50_95": round(float(stats[0]), 4),
+        "map50": round(float(stats[1]), 4),
         "tp": tp,
         "fp": fp,
         "fn": fn,

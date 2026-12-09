@@ -16,7 +16,7 @@ class Backend:
         self.in_q = nn.input.createInputQueue()
         self.out_q = nn.out.createOutputQueue()
         self.pipeline.start()
-        self.shaves = shaves
+        self.shaves = shaves  # fixed when the blob is compiled (models/compile_oak.py); only kept here for meta.json
 
     def infer(self, x):
         frame = dai.ImgFrame()

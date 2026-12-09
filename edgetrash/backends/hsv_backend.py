@@ -10,14 +10,17 @@ import numpy as np
 
 
 class Backend:
-    layout, dtype = "bgr", "uint8"
+    # Detector.preprocess hands us an HSV image for the hsv head and never reads dtype, so only layout is informative
+    layout, dtype = "hsv", "uint8"
 
-    def __init__(self, path, ranges, min_area: int):
+    def __init__(self, path, ranges, min_area: int):  # path: unused, every backend is built as Backend(path, **backend_opts)
         self.ranges = [(np.array(r[:3]), np.array(r[3:])) for r in ranges]
         self.min_area = min_area
 
     def infer(self, hsv):
-        mask = sum(cv2.inRange(hsv, lo, hi) for lo, hi in self.ranges).clip(0, 255).astype(np.uint8)
+        mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
+        for lo, hi in self.ranges:
+            mask = cv2.bitwise_or(mask, cv2.inRange(hsv, lo, hi))
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         boxes = [cv2.boundingRect(c) for c in contours if cv2.contourArea(c) >= self.min_area]
         boxes = np.array([[x, y, x + w, y + h] for x, y, w, h in boxes], dtype=np.float32).reshape(-1, 4)

@@ -38,7 +38,7 @@ def load_frames(cfg: dict) -> list:
     lst = REPO / cfg["frames"]
     if not lst.exists():
         raise SystemExit(f"{lst} missing: on the VM run bash setup/setup.sh --config vm-dev (writes the COCO splits)")
-    paths = [REPO / p.strip() for p in lst.read_text().splitlines() if p.strip()][: cfg.get("n_frames", None)]
+    paths = [REPO / p.strip() for p in lst.read_text().splitlines() if p.strip()][: cfg["n_frames"]]
     frames = [cv2.imread(str(p)) for p in paths]
     if missing := [p for p, f in zip(paths, frames, strict=True) if f is None]:
         raise SystemExit(
@@ -57,10 +57,10 @@ def out_dir(device: str, name: str, suffix: str = "") -> Path:
 
 def run_idle(cfg: dict) -> Path:
     """>= 60 s with nothing running: P_idle for the energy formula (p.30)."""
-    mon = Monitor(cfg.get("sample_period_s", 0.5))
+    mon = Monitor(cfg["sample_period_s"])
     t0 = time.time()
     mon.start()
-    time.sleep(cfg.get("idle_s", 60))
+    time.sleep(cfg["idle_s"])
     rows = mon.stop()
     d = out_dir(cfg["device"], "idle")
     pd.DataFrame(rows).to_csv(d / "system.csv", index=False)
@@ -69,16 +69,10 @@ def run_idle(cfg: dict) -> Path:
     return d
 
 
-def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rate: float | None = None) -> Path:
-    frames = load_frames(cfg)
-    t_load = time.perf_counter()
-    det = load_variant(variant, conf=cfg.get("conf", 0.25), iou=cfg.get("iou", 0.45))
-    load_s = time.perf_counter() - t_load  # cold start: model file -> ready (p.7)
-
-    mon = Monitor(cfg.get("sample_period_s", 0.5))
-    mon.start()
+def measure(det, frames: list, cfg: dict, rate: float | None) -> tuple[list[dict], float | None]:
+    """The timed loop. Returns one row per frame and the unix time the steady state started."""
+    warmup, duration, min_frames = cfg["warmup_frames"], cfg["duration_s"], cfg["min_frames"]
     rows, i = [], 0
-    warmup, duration, min_frames = cfg.get("warmup_frames", 50), cfg.get("duration_s", 60), cfg.get("min_frames", 300)
     t_steady = time.time() if warmup == 0 else None
     next_tick = time.perf_counter()
     while True:
@@ -103,12 +97,30 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rat
         if i == warmup:
             t_steady = time.time()
         if t_steady and time.time() - t_steady >= duration and i - warmup >= min_frames:
-            break
+            return rows, t_steady
+
+
+def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rate: float | None = None) -> Path:
+    frames = load_frames(cfg)
+    t_load = time.perf_counter()
+    det = load_variant(variant, conf=cfg["conf"], iou=cfg["iou"])
+    load_s = time.perf_counter() - t_load  # cold start: model file -> ready (p.7)
+
+    mon = Monitor(cfg["sample_period_s"])
+    mon.start()
+    rows, t_steady = measure(det, frames, cfg, rate)
     t_end = time.time()
     sys_rows = mon.stop()
+    warmup = cfg["warmup_frames"]
 
-    suffix = f"-{kind}" if kind != "run" else ("" if rep is None else f"-rep{rep}")
-    suffix += f"-{rate:g}hz" if rate else ""
+    if kind != "run":
+        suffix = f"-{kind}"
+    elif rep is not None:
+        suffix = f"-rep{rep}"
+    else:
+        suffix = ""
+    if rate:
+        suffix += f"-{rate:g}hz"
     d = out_dir(cfg["device"], variant, suffix)
     pd.DataFrame(rows).to_csv(d / "frames.csv", index=False)
     pd.DataFrame(sys_rows).to_csv(d / "system.csv", index=False)
@@ -120,7 +132,7 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rat
         "load_s": load_s,
         "t_steady": t_steady,
         "t_end": t_end,
-        "steady_frames": i - warmup,
+        "steady_frames": len(rows) - warmup,
         "backend": det.backend.info(),
         "manifest": read_manifest()[variant],
         "config": cfg,
