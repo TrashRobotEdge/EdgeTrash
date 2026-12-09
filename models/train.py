@@ -19,9 +19,7 @@ from pathlib import Path
 import torch
 import yaml
 
-from common import MODEL_DIR, REPO, pretrained
-
-ULTRALYTICS = {"yolov5nu", "yolov8n", "yolo11n"}
+from common import MODEL_DIR, REPO, ULTRALYTICS, pretrained
 
 
 def train_ultralytics(args) -> Path:
