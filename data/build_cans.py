@@ -224,6 +224,8 @@ def main():
     written, rows = {}, []
     for name in args.sources:
         items, dropped = SOURCES[name](args.raw / name)
+        if not items:
+            raise SystemExit(f"{name}: 0 images, check the download layout in {args.raw / name}")
         train, val, capped = split(items)
         n_images = n_boxes = n_bg = 0
         for part, chosen in (("train", train), ("val", val)):
