@@ -130,7 +130,14 @@ def dw(raw: Path):
         ) from e
     import yaml
 
-    names = next(n for f in sorted(root.rglob("*.yaml")) if "names" in (n := yaml.safe_load(f.read_text(encoding="utf-8"))))["names"]
+    names = None
+    for f in sorted(root.rglob("*.yaml")):
+        content = yaml.safe_load(f.read_text(encoding="utf-8"))
+        if "names" in content:
+            names = content["names"]
+            break
+    if names is None:
+        raise SystemExit(f"dw: no *.yaml with a `names` list in {root}, check the download layout")
     names = list(names.values()) if isinstance(names, dict) else names
     can_id = next(i for i, n in enumerate(names) if "alu" in n.lower())
     items = []
