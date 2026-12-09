@@ -1,0 +1,101 @@
+== MODELE
+Raspberry Pi 4 Model B Rev 1.5
+
+== REVISION
+Revision        : c03115 --'c' indique 4 GB de RAM
+Model           : Raspberry Pi 4 Model B Rev 1.5
+
+== FIRMWARE
+Sep 14 2026 14:49:30
+Copyright (c) 2012 Broadcom
+version a86983925695a7e63166327d7c002d64040ed31d (clean) (release) (start)
+2026/01/09 16:12:13
+version d76c460359ec31b2fadf3b48e44599673095326f (release)
+timestamp 1767975133
+update-time 0
+capabilities 0x0000007f
+
+== OS
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+Linux pi4-trash 6.18.60+rpt-rpi-v8 #1 SMP PREEMPT Debian 1:6.18.60-1+rpt1 (2026-11-03) aarch64 GNU/Linux
+64
+
+== CPU
+Architecture:                aarch64
+  CPU op-mode(s):            32-bit, 64-bit
+  Byte Order:                Little Endian
+CPU(s):                      4
+  On-line CPU(s) list:       0-3
+Vendor ID:                   ARM
+  Model name:                Cortex-A72
+    Model:                   3
+    Thread(s) per core:      1
+    Core(s) per cluster:     4
+    Socket(s):               -
+    Cluster(s):              1
+    Stepping:                r0p3
+    Frequency boost:         disabled
+    CPU(s) scaling MHz:      33%
+    CPU max MHz:             1800.0000
+    CPU min MHz:             600.0000
+    BogoMIPS:                108.00
+    Flags:                   fp asimd evtstrm crc32 cpuid
+Caches (sum of all):
+  L1d:                       128 KiB (4 instances)
+  L1i:                       192 KiB (4 instances)
+  L2:                        1 MiB (1 instance)
+NUMA:
+  NUMA node(s):              1
+  NUMA node0 CPU(s):         0-3
+
+== CPU FEATURES
+Features        : fp asimd evtstrm crc32 cpuid
+
+== RAM
+               total        used        free      shared  buff/cache   available
+Mem:           3.7Gi       351Mi       2.9Gi        29Mi       552Mi       3.4Gi
+Swap:          2.0Gi          0B       2.0Gi
+arm=948M
+gpu=76M
+
+== FREQ
+arm_freq=1800
+1800000
+
+== GOVERNOR
+ondemand
+conservative ondemand userspace powersave performance schedutil
+
+== CAPTEURS
+temp=37.0'C
+frequency(48)=600169920
+volt=0.8700V
+throttled=0x0
+
+== THERMAL SYSFS
+36998
+
+== USB
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 2109:3431 VIA Labs, Inc. Hub
+Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+/:  Bus 001.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/1p, 480M
+    |__ Port 001: Dev 002, If 0, Class=Hub, Driver=hub/4p, 480M
+/:  Bus 002.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/4p, 5000M
+
+== PCIE
+00:00.0 PCI bridge: Broadcom Inc. and subsidiaries BCM2711 PCIe Bridge (rev 20) (prog-if 00 [Normal decode])
+                LnkCap: Port #0, Speed 5GT/s, Width x1, ASPM L0s L1, Exit Latency L0s <1us, L1 <2us
+                LnkSta: Speed 5GT/s, Width x1
+01:00.0 USB controller: VIA Technologies, Inc. VL805/806 xHCI USB 3.0 Controller (rev 01) (prog-if 30 [XHCI])
+                LnkCap: Port #0, Speed 5GT/s, Width x1, ASPM L0s L1, Exit Latency L0s <2us, L1 <16us
+                LnkSta: Speed 5GT/s, Width x1
+
+== PYTHON/GCC
+Python 3.13.5
+gcc (Debian 14.2.0-19) 14.2.0
+
+== DISQUE
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/mmcblk0p2   15G  5.9G  7.7G  44% /
+SD16G

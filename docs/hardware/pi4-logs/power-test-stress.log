@@ -1,0 +1,18 @@
+1796808638 10:30:38 idle_start
+1796808758 10:32:38 idle_end
+1796808758 10:32:38 stress_start
+stress-ng: info:  [7185] setting to a 10 mins run per stressor
+stress-ng: info:  [7185] dispatching hogs: 4 cpu
+stress-ng: info:  [7185] note: /proc/sys/kernel/sched_autogroup_enabled is 1 and this can impact scheduling throughput for processes not attached to a tty. Setting this to 0 may improve performance metrics
+stress-ng: info:  [7185] note: boost is disabled and this may impact top performance; setting /sys/devices/system/cpu/cpufreq/boost to 1 may improve performance.
+stress-ng: metrc: [7185] stressor       bogo ops real time  usr time  sys time   bogo ops/s     bogo ops/s
+stress-ng: metrc: [7185]                           (secs)    (secs)    (secs)   (real time) (usr+sys time)
+stress-ng: metrc: [7185] cpu               63273    600.18   2391.63      0.21       105.42          26.45
+stress-ng: info:  [7185] skipped: 0
+stress-ng: info:  [7185] passed: 4: cpu (4)
+stress-ng: info:  [7185] failed: 0
+stress-ng: info:  [7185] metrics untrustworthy: 0
+stress-ng: info:  [7185] successful run completed in 10 mins
+1796809358 10:42:38 stress_end
+throttled=0xe0000
+1796809418 10:43:38 done
