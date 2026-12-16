@@ -26,10 +26,10 @@ class Detection:
 
 
 class Detector:
-    def __init__(self, backend, head: str, input_size: int, conf=0.25, iou=0.45, max_det=300, **head_opts):
+    def __init__(self, backend, head: str, input_size: int, conf=0.25, iou=0.45, max_det=300, normalized=False, anchors=None):
         self.backend, self.head, self.size = backend, head, input_size
         self.conf, self.iou, self.max_det = conf, iou, max_det
-        self.head_opts = head_opts
+        self.normalized, self.anchors = normalized, anchors  # yolo: boxes in [0, 1]; ssd: anchor array
 
     def preprocess(self, frame):
         if self.head == "hsv":
@@ -44,9 +44,9 @@ class Detector:
         if self.head == "hsv":
             boxes, scores, classes = raw
         elif self.head == "yolo":
-            boxes, scores, classes = post.decode_yolo(raw[0], self.size, self.conf, self.head_opts.get("normalized", False))
+            boxes, scores, classes = post.decode_yolo(raw[0], self.size, self.conf, self.normalized)
         elif self.head == "ssd":
-            boxes, scores, classes = post.decode_ssd(raw[0], raw[1], self.head_opts["anchors"], self.conf)
+            boxes, scores, classes = post.decode_ssd(raw[0], raw[1], self.anchors, self.conf)
         elif self.head == "hailo_nms":
             boxes, scores, classes = post.decode_hailo_nms(raw[0], self.size, self.conf)
         else:
@@ -75,8 +75,8 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def read_manifest(path: Path = MANIFEST) -> dict:
-    return (yaml.safe_load(path.read_text()) or {}).get("variants") or {}
+def read_manifest() -> dict:
+    return (yaml.safe_load(MANIFEST.read_text()) or {}).get("variants") or {}
 
 
 def load_variant(name: str, conf=0.25, iou=0.45, max_det=300) -> Detector:
@@ -92,8 +92,6 @@ def load_variant(name: str, conf=0.25, iou=0.45, max_det=300) -> Detector:
             raise FileNotFoundError(f"{path} missing: download it: bash models/fetch.sh")
         if v.get("sha256") and sha256(path) != v["sha256"]:
             raise ValueError(f"{path} checksum differs from manifest: wrong or corrupted file")
-    head_opts = {"normalized": v.get("normalized_boxes", False)}
-    if v.get("anchors"):
-        head_opts["anchors"] = np.load(MODEL_DIR / v["anchors"])
+    anchors = np.load(MODEL_DIR / v["anchors"]) if v.get("anchors") else None
     backend = get_backend(v["backend"])(path, **v.get("backend_opts", {}))
-    return Detector(backend, v["head"], v.get("input_size", 0), conf, iou, max_det, **head_opts)
+    return Detector(backend, v["head"], v.get("input_size", 0), conf, iou, max_det, v.get("normalized_boxes", False), anchors)
