@@ -1,4 +1,4 @@
-"""SSDLite-MobileNetV3 (torchvision): the non-YOLO family. Used by train.py and export.py.
+"""SSDLite-MobileNetV3 (torchvision): the non-YOLO family. Used by export.py.
 
 We export the raw head (box deltas + class logits) and decode on the CPU in
 edgetrash.postprocess.decode_ssd, so the exported graph has no NMS that the Hailo/OAK
@@ -6,9 +6,7 @@ compilers would choke on. Input: letterboxed RGB in [0, 1], like every other mod
 """
 
 from functools import partial
-from pathlib import Path
 
-import cv2
 import numpy as np
 import torch
 from torch import nn
@@ -16,8 +14,6 @@ from torchvision.models.detection import SSDLite320_MobileNet_V3_Large_Weights, 
 from torchvision.models.detection import _utils as det_utils
 from torchvision.models.detection.image_list import ImageList
 from torchvision.models.detection.ssdlite import SSDLiteClassificationHead
-
-from edgetrash.preprocess import letterbox
 
 SIZE = 320  # SSDLite320's native input
 
@@ -85,31 +81,3 @@ def anchors(model: nn.Module) -> np.ndarray:
     x = torch.zeros(1, 3, SIZE, SIZE)
     feats = list(model.eval().backbone(x).values())
     return model.anchor_generator(ImageList(x, [(SIZE, SIZE)]), feats)[0].detach().numpy()
-
-
-class YoloFolder(torch.utils.data.Dataset):
-    """Ultralytics-format split: images/<split>/x.jpg + labels/<split>/x.txt (cls cx cy w h, normalised)."""
-
-    def __init__(self, image_dir: Path):
-        self.images = sorted(p for p in Path(image_dir).iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
-
-    def __len__(self):
-        return len(self.images)
-
-    def __getitem__(self, i):
-        path = self.images[i]
-        frame = cv2.imread(str(path))
-        h, w = frame.shape[:2]
-        rgb, lb = letterbox(frame, SIZE)
-        # <root>/images/<split>/x.jpg -> <root>/labels/<split>/x.txt (empty file = background)
-        label_file = path.parents[2] / "labels" / path.parent.name / f"{path.stem}.txt"
-        rows = np.loadtxt(label_file, ndmin=2)
-        cls, cx, cy, bw, bh = rows.T if len(rows) else (np.zeros(0),) * 5
-        boxes = np.column_stack([(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h])
-        boxes = boxes * lb.scale + [lb.pad_x, lb.pad_y, lb.pad_x, lb.pad_y]
-        img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255
-        if torch.rand(1) < 0.5:
-            img = img.flip(-1)
-            boxes[:, [0, 2]] = SIZE - boxes[:, [2, 0]]
-        target = {"boxes": torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4), "labels": torch.tensor(cls + 1, dtype=torch.int64)}
-        return img, target

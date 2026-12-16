@@ -8,7 +8,7 @@ Variant name = `<arch>-<weights>-<input size>-<precision>-<runtime>`, e.g. `yolo
 
 | Step | Command (VM; training: Colab) | Gives |
 |---|---|---|
-| Fine-tune (on Colab, [below](#train-on-colab-no-gpu-on-the-vms)) | `python models/train.py --arch yolov8n\|yolo11n\|yolov5nu\|ssdlite --data data/cans.yaml [--resume]` | `files/<arch>-cans.pt` |
+| Fine-tune (on Colab, [below](#train-on-colab-no-gpu-on-the-vms)) | `python models/train.py --arch yolov8n\|yolo11n\|yolov5nu --data data/cans.yaml [--resume]` (SSDLite: COCO weights only for now, ADR 0003) | `files/<arch>-cans.pt` |
 | Prune (structured) | `python models/prune.py --arch yolov8n --weights models/files/yolov8n-cans.pt --target 0.5 --data data/cans.yaml` | `files/yolov8n-cans_p<N>ft.pt` (N = % of MACs removed, as measured; `ft` = fine-tuned after pruning) |
 | CPU formats | `python models/export.py --arch yolov8n --weights … --to onnx-fp32 onnx-int8 tflite-fp32 tflite-int8 --calib data/splits/<calib>.txt [--size 320]` | ONNX FP32, ORT INT8 (static QDQ), LiteRT FP32 / INT8 (static) |
 | OAK | `python models/compile_oak.py --variant <…-fp32-onnx>` | `.blob` FP16 (Luxonis online converter) |
@@ -54,9 +54,8 @@ Free tier: T4 GPU, the session can drop at any time. So every epoch is written t
 7. Train (prints the device it uses):
    ```
    !python models/train.py --arch yolov8n --data data/cans.yaml
-   !python models/train.py --arch ssdlite --data data/cans.yaml
    ```
-   - Ultralytics writes `runs/<arch>-cans/` (`weights/last.pt`, `best.pt`, `results.csv`, `args.yaml`, plots) every epoch. SSDLite writes `runs/ssdlite-cans/last.pt` + `results.csv` every epoch
+   - Ultralytics writes `runs/<arch>-cans/` (`weights/last.pt`, `best.pt`, `results.csv`, `args.yaml`, plots) every epoch.
    - Final weights: `models/files/<arch>-cans.pt`
 8. **Disconnected?** Redo steps 2, 3, 5, 6 (and 4 if the data isn't cached on Drive), then the same train command plus `--resume`. It continues that arch's run from `runs/`.
 9. Zip back to Drive:
