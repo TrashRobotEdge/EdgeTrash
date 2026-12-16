@@ -1,6 +1,6 @@
 """Live benchmark on the OAK-D Pro alone (issue #62): the camera captures, the VPU runs our .blob, the host only decodes.
 
-    python bench/live_oak.py --config bench/configs/oak.yaml                  # idle + every OAK variant x reps
+    python bench/live_oak.py --config bench/configs/oak.yaml --fps 10 15 20   # idle + every OAK variant x camera rate x reps
     python bench/live_oak.py --config bench/configs/oak.yaml --variant yolov8n-coco-640-fp16-oak --reps 1 --no-idle
 
 Unlike run.py (replayed frames uploaded over USB, one in flight), nothing goes host -> camera: this is the
@@ -13,7 +13,12 @@ Timers, per inference (no pre-processing on the host):
 - infer_ms = capture -> raw tensors on the host (ISP, resize, NN, USB), from the frame's capture timestamp (dai.Clock)
 - post_ms  = host decode + NMS + 3D lookup (the same edgetrash post-processing as every other device)
 The camera's input queue holds 1 frame: the network always takes the newest one, so latency never includes frames
-waiting in a queue (docs/problems.md, 2026-12-16). --fps sets the cameras' rate (default 15).
+waiting in a queue (docs/problems.md, 2026-12-16).
+
+The camera rate is a variable, not a setting: at 30 fps the camera's own work (ISP, stereo) doubles the LEON load and
+the network gets slower than at 15 fps (one-off check, 2026-12-16). --fps takes several rates; each run records its
+rate as rate_hz, the field analyze.py already uses for paced runs: one summary.csv row per variant x rate, and
+results/figures/rate_oak-live.png (latency and fps against the camera rate, one line per variant).
 
 Writes results/raw/oak-live/<variant>/<utc>-rep<k>/ in run.py's format: frames.csv, system.csv (host monitor + the
 camera's own oak_* sensors), meta.json. analyze.py then puts device "oak-live" in results/summary.csv, oak_* columns
@@ -190,14 +195,14 @@ def run_live(cfg: dict, variant: str, rep: int | None, fps: float) -> Path:
             t_end = time.time()
             sys_rows = mon.stop()
 
-    d = out_dir(DEVICE, variant, f"-rep{rep}" if rep is not None else "")
+    d = out_dir(DEVICE, variant, (f"-rep{rep}" if rep is not None else "") + f"-{fps:g}hz")
     pd.DataFrame(rows).to_csv(d / "frames.csv", index=False)
     pd.DataFrame(sys_rows).to_csv(d / "system.csv", index=False)
     meta = {
         "kind": "run",
         "variant": variant,
         "rep": rep,
-        "rate_hz": None,
+        "rate_hz": fps,  # the camera's rate: analyze.py keeps each rate apart
         "load_s": load_s,
         "t_steady": t_steady,
         "t_end": t_end,
@@ -212,7 +217,7 @@ def run_live(cfg: dict, variant: str, rep: int | None, fps: float) -> Path:
     sys_df = pd.DataFrame(sys_rows)
     temp = sys_df["oak_temp_avg_c"].max() if "oak_temp_avg_c" in sys_df else float("nan")
     print(
-        f"{variant} rep {rep}: p50 {steady.total_ms.quantile(0.5):.1f} ms  p95 {steady.total_ms.quantile(0.95):.1f} ms  "
+        f"{variant} @ {fps:g} fps rep {rep}: p50 {steady.total_ms.quantile(0.5):.1f} ms  p95 {steady.total_ms.quantile(0.95):.1f} ms  "
         f"{len(steady) / (t_end - t_steady):.1f} fps  OAK max {temp:.1f} °C  ({len(steady)} frames) -> {d.relative_to(REPO)}"
     )
     return d
@@ -223,7 +228,7 @@ def main():
     ap.add_argument("--config", type=Path, required=True, help="bench/configs/oak.yaml: its OAK variants")
     ap.add_argument("--variant", help="only this variant (default: every OAK variant of the config)")
     ap.add_argument("--reps", type=int, help="override the protocol's reps")
-    ap.add_argument("--fps", type=float, default=15, help="camera rate (default 15)")
+    ap.add_argument("--fps", type=float, nargs="+", default=[15.0], help="camera rate(s), e.g. 10 15 20 (default 15)")
     ap.add_argument("--cooldown-s", type=float, help="pause between runs (default: protocol's cooldown_s)")
     ap.add_argument("--no-idle", action="store_true")
     args = ap.parse_args()
@@ -232,12 +237,13 @@ def main():
     variants = [args.variant] if args.variant else [x for x in cfg["variants"] if read_manifest().get(x, {}).get("backend") == "oak"]
     if not args.no_idle:
         print(f"idle -> {run_idle(cfg).relative_to(REPO)}")
+    combos = [(v, f) for v in variants for f in args.fps]
     for rep in range(args.reps or cfg["reps"]):
-        order = variants[:]
-        random.Random(rep).shuffle(order)  # interleaved, like sweep.py
-        for v in order:
+        order = combos[:]
+        random.Random(rep).shuffle(order)  # interleaved, like sweep.py: drift (heat, scene) spreads over every cell
+        for v, f in order:
             time.sleep(cooldown)
-            run_live(cfg, v, rep, args.fps)
+            run_live(cfg, v, rep, f)
     print("then: python bench/analyze.py  (device oak-live in results/summary.csv)")
 
 

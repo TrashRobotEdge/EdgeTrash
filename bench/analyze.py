@@ -297,6 +297,31 @@ def fig_stages(device: str, summary: pd.DataFrame, label: str | None):
     plt.close(fig)
 
 
+def fig_rate(device: str, summary: pd.DataFrame, label: str | None):
+    """Live camera runs (bench/live_oak.py): latency and achieved fps against the camera rate, one line per variant.
+    Only for variants measured at 2+ rates. Read it backwards: the rate where latency is still low and fps still
+    follows the camera is the robot's setting."""
+    s = summary[(summary.device == device) & (summary.rate_hz > 0)]
+    variants = sorted(v for v, g in s.groupby("variant") if g.rate_hz.nunique() > 1)
+    if not variants:
+        return
+    fig, (ax_lat, ax_fps) = plt.subplots(1, 2, figsize=(9, 3.8))
+    top = s.rate_hz.max()
+    ax_fps.plot([0, top], [0, top], color=MUTED, linewidth=0.8, linestyle="--")  # fps = camera rate
+    for color, v in zip(SERIES, variants, strict=False):
+        g = s[s.variant == v].sort_values("rate_hz")
+        ax_lat.plot(g.rate_hz, g.p50_ms, color=color, marker="o", label=v)
+        ax_lat.plot(g.rate_hz, g.p95_ms, color=color, linestyle="--", linewidth=1)
+        ax_fps.plot(g.rate_hz, g.fps, color=color, marker="o", label=v)
+    ax_lat.set(xlabel="camera rate (fps)", ylabel="latency, capture -> boxes (ms)\nsolid p50, dashed p95", ylim=(0, None))
+    ax_fps.set(xlabel="camera rate (fps)", ylabel="frames through the network (fps)\ndashed: = camera rate", ylim=(0, None))
+    ax_fps.legend(frameon=False, fontsize=7, loc="upper left")
+    title(ax_lat, f"{device}: latency and throughput vs camera rate (median of reps)", label)
+    fig.tight_layout()
+    fig.savefig(FIG / f"rate_{device}.png")
+    plt.close(fig)
+
+
 def label_points(fig, ax, d: pd.DataFrame):
     """Direct labels; a label that would overlap an earlier one tries the next offset (points can share a mAP)."""
     placed, renderer = [], fig.canvas.get_renderer()
@@ -396,6 +421,7 @@ def main():
         fig_cdf(device, by_variant, labels[device])
         fig_box(device, by_variant, labels[device])
         fig_stages(device, summary, labels[device])
+        fig_rate(device, summary, labels[device])
         if not acc.empty:
             fig_pareto(device, summary, acc, labels[device])
     print(f"figures -> {FIG.relative_to(REPO)}")
