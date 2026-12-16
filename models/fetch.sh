@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the prebuilt model files into models/files/ and checks them, instead of building them
-# with bench/dryrun.sh models. Needed on ARM (litert-torch has x86_64 Linux wheels only).
+# with bench/dryrun.sh models. Every machine uses these; rebuild them yourself only when you change
+# a model: bash bench/dryrun.sh models (x86_64 only: litert-torch has no ARM wheels).
 #   bash models/fetch.sh            every file of the release
 #   bash models/fetch.sh FILE...    only these (TrashLocalisation needs one)
 # Files already in models/files/ with the right checksum are skipped.
