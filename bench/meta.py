@@ -20,17 +20,16 @@ def git(*args: str) -> str:
 
 def read(path: str) -> str | None:
     try:
-        return Path(path).read_text().strip("\x00 \n")
+        return Path(path).read_text(encoding="utf-8").strip("\x00 \n")
     except OSError:
         return None
 
 
 def os_name() -> str:
-    text = read("/etc/os-release") or ""
-    for line in text.splitlines():
-        if line.startswith("PRETTY_NAME="):
-            return line.split("=", 1)[1].strip('"')
-    return platform.platform()
+    try:
+        return platform.freedesktop_os_release()["PRETTY_NAME"]
+    except (OSError, KeyError):
+        return platform.platform()
 
 
 def command() -> str:

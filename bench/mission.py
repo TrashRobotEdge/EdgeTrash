@@ -67,16 +67,10 @@ def per_can_min(m: dict) -> float:
     return (2 * m["approach_m"] / m["v_sweep"] + m["turn_per_can_rad"] / m["turn_rate"] + m["pickup_s"]) / 60
 
 
-def in_view_m(r: float, m: dict) -> float:
-    """How far the robot drives while a can at the lane edge (y = w/2 to the side) is in view, if the detector
-    sees up to r metres: from where it enters the range (forward sqrt(r² - y²)) to where it leaves the
-    side of the field of view (forward y / tan(HFOV/2))."""
-    y, half_fov = m["lane_width"] / 2, math.radians(m["hfov_deg"]) / 2
-    return max(0.0, math.sqrt(max(r**2 - y**2, 0.0)) - y / math.tan(half_fov))
-
-
 def range_needed_m(f_hz: float, m: dict) -> float:
-    """R7: range so that an edge can stays in view for frames_in_view decisions at v_max (inverse of in_view_m)."""
+    """R7: range so that a can at the lane edge (y = w/2 to the side) stays in view for frames_in_view decisions at v_max.
+    It is in view from forward sqrt(r² - y²), where it enters the range r, to forward y / tan(HFOV/2), where it
+    leaves the side of the field of view."""
     y, half_fov = m["lane_width"] / 2, math.radians(m["hfov_deg"]) / 2
     forward = m["frames_in_view"] * m["v_max"] / f_hz + y / math.tan(half_fov)
     return math.hypot(forward, y)
@@ -117,6 +111,7 @@ def check_configs(m: dict, req: pd.DataFrame, robots: dict, summary: pd.DataFram
     Latency and power come from the run paced at R1 when there is one: that's the robot's load (a paced p95 can be
     far above flat-out: caches and clocks go cold between frames). Else flat-out, said in the source column."""
     r1, r2 = requirement(req, R1), requirement(req, R2)
+    rest = m["rest_w"] if m["rest_w"] is not None else math.nan
     rows = []
     for robot, (dev, variants) in robots.items():
         dev = device or dev
@@ -127,10 +122,9 @@ def check_configs(m: dict, req: pd.DataFrame, robots: dict, summary: pd.DataFram
                 rows.append({"robot_config": robot, "device": dev, "variant": v, "source": "no results"})
                 continue
             robot_load = paced.iloc[0] if len(paced) else flat.iloc[0]
-            watts = next(
-                (robot_load[c] for c in ("meter_w", "pmic_w") if c in robot_load and pd.notna(robot_load[c])), math.nan
-            )  # meter = reference (p.27)
-            rest = m["rest_w"] if m["rest_w"] is not None else math.nan
+            watts = robot_load.get("meter_w", math.nan)  # meter = reference (p.27), else the PMIC
+            if pd.isna(watts):
+                watts = robot_load.get("pmic_w", math.nan)
             rows.append(
                 {
                     "robot_config": robot,

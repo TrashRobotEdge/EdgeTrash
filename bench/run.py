@@ -31,14 +31,14 @@ from monitor import Monitor
 
 def load_config(path: Path) -> dict:
     """bench/protocol.yaml (shared by every device) + the device config, which wins where both set a value."""
-    return PROTOCOL | yaml.safe_load(Path(path).read_text())
+    return PROTOCOL | yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
 def load_frames(cfg: dict) -> list:
     lst = REPO / cfg["frames"]
     if not lst.exists():
         raise SystemExit(f"{lst} missing: on the VM run bash setup/setup.sh --config vm-dev (writes the COCO splits)")
-    paths = [REPO / p.strip() for p in lst.read_text().splitlines() if p.strip()][: cfg["n_frames"]]
+    paths = [REPO / p.strip() for p in lst.read_text(encoding="utf-8").splitlines() if p.strip()][: cfg["n_frames"]]
     frames = [cv2.imread(str(p)) for p in paths]
     if missing := [p for p, f in zip(paths, frames, strict=True) if f is None]:
         raise SystemExit(
@@ -65,7 +65,7 @@ def run_idle(cfg: dict) -> Path:
     d = out_dir(cfg["device"], "idle")
     pd.DataFrame(rows).to_csv(d / "system.csv", index=False)
     meta = {"kind": "idle", "t_start": t0, "t_end": time.time(), "config": cfg, "meta": run_meta()}
-    (d / "meta.json").write_text(json.dumps(meta, indent=2))
+    (d / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return d
 
 
@@ -73,9 +73,11 @@ def measure(det, frames: list, cfg: dict, rate: float | None) -> tuple[list[dict
     """The timed loop. Returns one row per frame and the unix time the steady state started."""
     warmup, duration, min_frames = cfg["warmup_frames"], cfg["duration_s"], cfg["min_frames"]
     rows, i = [], 0
-    t_steady = time.time() if warmup == 0 else None
+    t_steady = None
     next_tick = time.perf_counter()
     while True:
+        if i == warmup:
+            t_steady = time.time()
         if rate and i >= warmup:  # warm-up runs flat-out, the steady state is paced
             time.sleep(max(0.0, next_tick - time.perf_counter()))
             next_tick = max(next_tick, time.perf_counter()) + 1 / rate  # a slow frame doesn't build up a backlog
@@ -94,8 +96,6 @@ def measure(det, frames: list, cfg: dict, rate: float | None) -> tuple[list[dict
             }
         )
         i += 1
-        if i == warmup:
-            t_steady = time.time()
         if t_steady and time.time() - t_steady >= duration and i - warmup >= min_frames:
             return rows, t_steady
 
@@ -138,7 +138,7 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rat
         "config": cfg,
         "meta": run_meta(),
     }
-    (d / "meta.json").write_text(json.dumps(meta, indent=2, default=str))
+    (d / "meta.json").write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8")
     steady = pd.DataFrame(rows[warmup:])["total_ms"]
     label = f"rep {rep}" if kind == "run" else kind
     print(

@@ -99,6 +99,7 @@ def predict(det, paths: list[Path], coco: COCO, cats: list[int]) -> tuple[list[d
 def coco_map(coco: COCO, results: list[dict], image_ids: list[int]) -> np.ndarray:
     """COCOeval stats: [0] is mAP@0.5:0.95, [1] is mAP@0.5."""
     with contextlib.redirect_stdout(io.StringIO()):
+        # loadRes fails on an empty list (a detector that found nothing): score against an empty COCO instead
         ev = COCOeval(coco, coco.loadRes(results) if results else COCO(), "bbox")
         ev.params.imgIds = image_ids
         ev.evaluate()
@@ -109,7 +110,9 @@ def coco_map(coco: COCO, results: list[dict], image_ids: list[int]) -> np.ndarra
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--device", required=True, help="device label, same as in bench/configs/<device>.yaml")
+    ap.add_argument(
+        "--device", required=True, help="the config's device: field (vm, pi5-hailo...), names the results folder results/raw/<device>/"
+    )
     ap.add_argument("--variant", required=True)
     ap.add_argument("--split", type=Path, required=True, help="image list, one path per line")
     ap.add_argument("--ann", type=Path, required=True, help="COCO-format annotations json")
@@ -119,8 +122,9 @@ def main():
     args = ap.parse_args()
 
     v = read_manifest()[args.variant]
-    min_score = args.min_score if args.min_score is not None else v.get("nms_scores_th", COCO_MIN_SCORE)
-    suffix = "" if min_score == v.get("nms_scores_th", COCO_MIN_SCORE) else f"@{min_score}"
+    default = v.get("nms_scores_th", COCO_MIN_SCORE)
+    min_score = args.min_score if args.min_score is not None else default
+    suffix = "" if min_score == default else f"@{min_score}"
     dest = RAW / args.device / "accuracy" / f"{args.variant}{suffix}.json"
     # What the result depends on: the model file (via its manifest entry) and the inputs
     inputs = {
@@ -140,7 +144,7 @@ def main():
     with contextlib.redirect_stdout(io.StringIO()):
         coco = COCO(str(args.ann))
     det = load_variant(args.variant, conf=min_score, iou=PROTOCOL["iou"])
-    paths = [REPO / line.strip() for line in args.split.read_text().splitlines() if line.strip()]
+    paths = [REPO / line.strip() for line in args.split.read_text(encoding="utf-8").splitlines() if line.strip()]
     results, image_ids = predict(det, paths, coco, category_ids(v["classes"], coco))
     stats = coco_map(coco, results, image_ids)
     tp, fp, fn = precision_recall(results, coco, image_ids, args.conf)
@@ -164,7 +168,7 @@ def main():
         "meta": run_meta(),
     }
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(out, indent=2))
+    dest.write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(json.dumps({k: out[k] for k in ("variant", "map50_95", "map50", "precision", "recall", "f1")}))
 
 

@@ -17,18 +17,16 @@ import re
 import textwrap
 from pathlib import Path
 
-import matplotlib
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter  # noqa: E402
+from edgetrash.detector import read_manifest
+from meta import PROTOCOL, RAW, REPO
+from power import load_meter_csv
 
-from edgetrash.detector import read_manifest  # noqa: E402
-from meta import PROTOCOL, RAW, REPO  # noqa: E402
-from power import load_meter_csv  # noqa: E402
-
+plt.switch_backend("Agg")  # files only: a Pi over ssh has no display
 OUT, FIG = REPO / "results", REPO / "results" / "figures"
 # Reference categorical palette (dataviz skill), fixed order: colour follows the variant, never its rank.
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
@@ -66,13 +64,13 @@ def idle_power(device_dir: Path, meter: pd.DataFrame | None) -> dict:
     runs = sorted((device_dir / "idle").glob("*/meta.json"))
     if not runs:
         return {}
-    m = json.loads(runs[-1].read_text())
+    m = json.loads(runs[-1].read_text(encoding="utf-8"))
     sys_df = pd.read_csv(runs[-1].parent / "system.csv")
     return {"pmic_w": window(sys_df, "pmic_w", m["t_start"], m["t_end"]), "meter_w": window(meter, "watts", m["t_start"], m["t_end"])}
 
 
-def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict, pd.Series]:
-    m = json.loads((run_dir / "meta.json").read_text())
+def per_run(run_dir: Path, m: dict, idle: dict, meter: pd.DataFrame | None) -> tuple[dict, pd.DataFrame]:
+    """One run's summary row (m = its meta.json) and its steady-state frames."""
     frames = pd.read_csv(run_dir / "frames.csv")
     steady = frames[~frames.warmup]
     sys_df = pd.read_csv(run_dir / "system.csv")
@@ -83,7 +81,6 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
         "variant": m["variant"],
         "rep": m["rep"],
         "rate_hz": m.get("rate_hz") or 0.0,  # 0 = flat-out
-        "kind": m.get("kind", "run"),
         "frames": n,
         "p50_ms": steady.total_ms.quantile(0.50),
         "p95_ms": steady.total_ms.quantile(0.95),
@@ -105,13 +102,11 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
             row[f"{src}_peak_w"] = window(df, col, t0, t1, "max")  # p.7, p.25: average and peak
             if idle.get(f"{src}_w") is not None:  # E/inference = (P - P_idle) * T / N (p.25)
                 row[f"{src}_mj_per_inf"] = (active - idle[f"{src}_w"]) * (t1 - t0) / n * 1e3
-    return row, steady.total_ms
+    return row, steady
 
 
-def stability(run_dir: Path, row: dict) -> dict:
+def stability(steady: pd.DataFrame, row: dict) -> dict:
     """R8: does p95 drift over a long run? First vs last stability_window_s (5 min) of the steady state."""
-    frames = pd.read_csv(run_dir / "frames.csv")
-    steady = frames[~frames.warmup]
     t = steady.t_unix - steady.t_unix.iloc[0]
     win = PROTOCOL["stability_window_s"]
     first, last = steady.total_ms[t < win].quantile(0.95), steady.total_ms[t > t.iloc[-1] - win].quantile(0.95)
@@ -193,7 +188,7 @@ def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
 
 
 def chunks(items: list, n: int = len(SERIES)):
-    return [items[i : i + n] for i in range(0, len(items), n)] or [[]]
+    return [items[i : i + n] for i in range(0, len(items), n)]
 
 
 def log_x(ax):
@@ -213,22 +208,18 @@ def fig_cdf(device: str, samples: dict, label: str | None):
     """One CDF per architecture, so a colour means the same variant within a figure and runtimes/precisions compare."""
     for arch in sorted({n.split("-")[0] for n in samples}):
         for k, names in enumerate(chunks(sorted(n for n in samples if n.split("-")[0] == arch))):
-            cdf(device, arch, k, names, samples, label)
-
-
-def cdf(device: str, arch: str, k: int, names: list, samples: dict, label: str | None):
-    fig, ax = plt.subplots(figsize=(7, 4))
-    for color, name in zip(SERIES, names, strict=False):  # names <= 8 per chunk
-        x = np.sort(samples[name])
-        ax.plot(x, np.arange(1, len(x) + 1) / len(x), color=color, label=name)
-    ax.axhline(0.95, color=MUTED, linewidth=0.8, linestyle="--")
-    ax.set(xlabel="pipeline latency, frame in RAM -> boxes (ms)", ylabel="fraction of frames (dashed: p95)")
-    log_x(ax)
-    title(ax, f"{device}, {arch}: latency CDF (all repetitions pooled)", label)
-    ax.legend(frameon=False, fontsize=7, loc="lower right")
-    fig.tight_layout()
-    fig.savefig(FIG / f"latency_cdf_{device}_{arch}{f'_{k}' if k else ''}.png")
-    plt.close(fig)
+            fig, ax = plt.subplots(figsize=(7, 4))
+            for color, name in zip(SERIES, names, strict=False):  # names <= 8 per chunk
+                x = np.sort(samples[name])
+                ax.plot(x, np.arange(1, len(x) + 1) / len(x), color=color, label=name)
+            ax.axhline(0.95, color=MUTED, linewidth=0.8, linestyle="--")
+            ax.set(xlabel="pipeline latency, frame in RAM -> boxes (ms)", ylabel="fraction of frames (dashed: p95)")
+            log_x(ax)
+            title(ax, f"{device}, {arch}: latency CDF (all repetitions pooled)", label)
+            ax.legend(frameon=False, fontsize=7, loc="lower right")
+            fig.tight_layout()
+            fig.savefig(FIG / f"latency_cdf_{device}_{arch}{f'_{k}' if k else ''}.png")
+            plt.close(fig)
 
 
 def fig_box(device: str, samples: dict, label: str | None):
@@ -330,12 +321,12 @@ def collect_runs(only_device: str | None, meter: pd.DataFrame | None, manifest: 
             if not current_model(m["variant"], m.get("manifest"), manifest):
                 dropped.append(meta.parent)
                 continue
-            row, total = per_run(meta.parent, idle, meter)
-            if row.pop("kind") == "stability":  # not a repetition: kept out of the medians
-                long_runs.append(stability(meta.parent, row))
+            row, steady = per_run(meta.parent, m, idle, meter)
+            if m.get("kind") == "stability":  # not a repetition: kept out of the medians
+                long_runs.append(stability(steady, row))
                 continue
             rows.append(row)
-            samples.setdefault(row["device"], {}).setdefault(run_name(row["variant"], row["rate_hz"]), []).extend(total)
+            samples.setdefault(row["device"], {}).setdefault(run_name(row["variant"], row["rate_hz"]), []).extend(steady.total_ms)
             labels[row["device"]] = m["config"].get("label")
     return rows, long_runs, samples, labels, dropped
 

@@ -1,7 +1,6 @@
 """Background system sampler: CPU load, memory, temperature, clock, throttling, PMIC power
 (Benchmarking p.16, p.28). One row every `period` seconds, timestamped with time.time()."""
 
-import os
 import shutil
 import subprocess
 import threading
@@ -18,7 +17,7 @@ FREQ = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
 
 def read_num(path: Path, scale: float) -> float | None:
     try:
-        return int(path.read_text()) / scale
+        return int(path.read_text(encoding="utf-8")) / scale
     except (OSError, ValueError):
         return None
 
@@ -34,7 +33,7 @@ class Monitor(threading.Thread):
     def __init__(self, period: float = 0.5):
         super().__init__(daemon=True)
         self.period, self.rows, self.stop_flag = period, [], threading.Event()
-        self.proc = psutil.Process(os.getpid())
+        self.proc = psutil.Process()
         self.pmic = has_pmic()
         psutil.cpu_percent(percpu=True)  # first call primes the counters
 
