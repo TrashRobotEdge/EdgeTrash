@@ -99,6 +99,7 @@ def predict(det, paths: list[Path], coco: COCO, cats: list[int]) -> tuple[list[d
 def coco_map(coco: COCO, results: list[dict], image_ids: list[int]) -> np.ndarray:
     """COCOeval stats: [0] is mAP@0.5:0.95, [1] is mAP@0.5."""
     with contextlib.redirect_stdout(io.StringIO()):
+        # loadRes fails on an empty list (a detector that found nothing): score against an empty COCO instead
         ev = COCOeval(coco, coco.loadRes(results) if results else COCO(), "bbox")
         ev.params.imgIds = image_ids
         ev.evaluate()
@@ -109,7 +110,9 @@ def coco_map(coco: COCO, results: list[dict], image_ids: list[int]) -> np.ndarra
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--device", required=True, help="device label, same as in bench/configs/<device>.yaml")
+    ap.add_argument(
+        "--device", required=True, help="the config's device: field (vm, pi5-hailo...), names the results folder results/raw/<device>/"
+    )
     ap.add_argument("--variant", required=True)
     ap.add_argument("--split", type=Path, required=True, help="image list, one path per line")
     ap.add_argument("--ann", type=Path, required=True, help="COCO-format annotations json")
