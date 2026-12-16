@@ -119,8 +119,9 @@ def main():
     args = ap.parse_args()
 
     v = read_manifest()[args.variant]
-    min_score = args.min_score if args.min_score is not None else v.get("nms_scores_th", COCO_MIN_SCORE)
-    suffix = "" if min_score == v.get("nms_scores_th", COCO_MIN_SCORE) else f"@{min_score}"
+    default = v.get("nms_scores_th", COCO_MIN_SCORE)
+    min_score = args.min_score if args.min_score is not None else default
+    suffix = "" if min_score == default else f"@{min_score}"
     dest = RAW / args.device / "accuracy" / f"{args.variant}{suffix}.json"
     # What the result depends on: the model file (via its manifest entry) and the inputs
     inputs = {
