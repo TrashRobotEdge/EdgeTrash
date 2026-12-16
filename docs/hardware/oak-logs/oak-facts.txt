@@ -1,0 +1,54 @@
+== DATE
+2026-12-16T09:04:11
+
+== HOTE
+MacBook-Pro-de-Loic.local Darwin 27.2.0 arm64
+Python 3.13.7
+
+== DEPTHAI
+3.12.2
+
+== CAMERA
+Produit       : OAK-D-PRO-AF
+Nom           : OAK-D-PRO
+ID (MxID)     : 14442C10F14DDCD600
+Plateforme    : RVC2
+Bootloader    : None
+USB           : SUPER  (SUPER = USB 3 5 Gbit/s, HIGH = USB 2 : à corriger)
+
+== EEPROM (calibration usine)
+productName   : OAK-D-PRO-AF
+boardName     : DM9098
+boardRev      : R8M2E8
+boardConf     : IR-C21M08-00
+hardwareConf  : F0-FV00-BC000
+batchName     : 
+
+== CAPTEURS IMAGE
+CAM_A  IMX378   4056x3040  autofocus=True
+       HFOV spec 68.8°, HFOV calib 63.8°
+CAM_B  OV9282   1280x800  autofocus=False
+       HFOV spec 71.9°, HFOV calib 77.8°
+CAM_C  OV9282   1280x800  autofocus=False
+       HFOV spec 71.9°, HFOV calib 77.3°
+
+== STEREO
+Écart (baseline) spec  : 7.50 cm
+Écart (baseline) calib : 7.53 cm
+
+== IR (projecteur de points + LED)
+Drivers détectés : [('LM3644', 2, 99)]
+Liste vide = pas de modèle Pro, ou caméra alimentée sans assez de courant
+
+== IMU
+Type : BNO086
+Firmware : 3.9.9
+
+== TELEMETRIE AU REPOS (10 lectures, 1/s, aucun pipeline)
+Température : moy 30.9 °C (css 32.2, mss 30.6, upa 30.3, dss 30.3)
+CPU LEON    : CSS 0.7 %, MSS 0.1 %
+DDR         : 0.1 / 333.0 MiB
+CMX         : 2.04 / 2.50 MiB
+Tas LEON    : CSS 8.0 / 75.9 MiB, MSS 2.9 / 33.6 MiB
+Température moyenne min / max : 30.2 / 31.3 °C
+Fréquence d'horloge : non exposée par DepthAI sur RVC2 (voir tools/oak/telemetry.py)

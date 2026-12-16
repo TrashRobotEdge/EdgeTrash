@@ -10,6 +10,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 # curl, not gh: no login, and Ubuntu 22.04's gh (2.4.0) has no --clobber (problems.md)
 url=https://github.com/TrashRobotEdge/EdgeTrash/releases/download/$TAG
 tmp=$(mktemp -d)
+SHA="sha256sum"; [ "$(uname)" = Darwin ] && SHA="shasum -a 256"  # macOS: its sha256sum has no --status/--quiet
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 "$url/SHA256SUMS" -o "$tmp/all"
 if [ $# -gt 0 ]; then
@@ -20,9 +21,9 @@ else
 fi
 mkdir -p files
 while read -r sum f; do
-  (cd files && echo "$sum  $f" | sha256sum -c --status 2>/dev/null) && continue  # already there
+  (cd files && echo "$sum  $f" | $SHA -c --status 2>/dev/null) && continue  # already there
   curl -fsSL --retry 3 "$url/$f" -o "$tmp/$f"
-  (cd "$tmp" && echo "$sum  $f" | sha256sum -c --quiet)  # checked before it lands in files/
+  (cd "$tmp" && echo "$sum  $f" | $SHA -c --quiet)  # checked before it lands in files/
   mv "$tmp/$f" files/
 done <"$tmp/SHA256SUMS"
 echo "[ok] $(grep -c . "$tmp/SHA256SUMS") model files from release $TAG in models/files/"

@@ -1,0 +1,78 @@
+{
+  "kind": "run",
+  "variant": "yolov8n-coco-640-fp16-oak",
+  "rep": 2,
+  "rate_hz": 15.0,
+  "load_s": 3.232913500003633,
+  "t_steady": 1797413428.20189,
+  "t_end": 1797413488.250676,
+  "steady_frames": 492,
+  "backend": {
+    "runtime": "depthai",
+    "version": "3.12.2",
+    "mode": "live",
+    "shaves": 6,
+    "cam_fps": 15.0,
+    "nn_queue": 1,
+    "device_id": "14442C10F14DDCD600",
+    "usb": "SUPER"
+  },
+  "manifest": {
+    "file": "yolov8n-coco-640-fp16-oak.blob",
+    "sha256": "d305887e7e7cb94be094f01e92ba175e84b779f9488842997731223d84d96069",
+    "size_mb": 6.47,
+    "backend": "oak",
+    "precision": "fp16",
+    "source": "yolov8n-coco-640-fp32-onnx",
+    "openvino": "2022.1",
+    "backend_opts": {
+      "shaves": 6
+    },
+    "arch": "yolov8n",
+    "weights": "coco",
+    "input_size": 640,
+    "head": "yolo",
+    "classes": "coco80",
+    "made_by": "python models/compile_oak.py --variant yolov8n-coco-640-fp32-onnx",
+    "made_at": "2026-11-26T13:17:56Z",
+    "versions": {
+      "python": "3.10.12",
+      "blobconverter": "1.4.3"
+    }
+  },
+  "config": {
+    "frames": "live camera",
+    "n_frames": 100,
+    "warmup_frames": 50,
+    "duration_s": 60,
+    "min_frames": 300,
+    "idle_s": 60,
+    "sample_period_s": 0.5,
+    "reps": 5,
+    "cooldown_s": 10,
+    "governor": "performance",
+    "conf": 0.25,
+    "iou": 0.45,
+    "gate_points": 1.0,
+    "stability_window_s": 300,
+    "device": "oak-live",
+    "label": null,
+    "variants": [
+      "yolov8n-coco-640-fp16-oak",
+      "ssdlite-coco-320-fp16-oak"
+    ]
+  },
+  "meta": {
+    "commit": "af67a2b7be4002399a7365a6ab903dadccb97d9c",
+    "dirty": [],
+    "command": "python bench/live_oak.py --config bench/configs/oak.yaml --fps 5 10 15 20 --reps 3 --cooldown-s 30",
+    "utc": "2026-12-16T09:31:29Z",
+    "host": "MacBook-Pro-de-Loic.local",
+    "machine": "arm64",
+    "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "kernel": "27.2.0",
+    "python": "3.13.18",
+    "model": null,
+    "governor": null
+  }
+}

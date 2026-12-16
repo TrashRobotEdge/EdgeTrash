@@ -1,0 +1,79 @@
+{
+  "kind": "run",
+  "variant": "ssdlite-coco-320-fp16-oak",
+  "rep": 0,
+  "rate_hz": 20.0,
+  "load_s": 3.128167041002598,
+  "t_steady": 1797412019.449256,
+  "t_end": 1797412079.457006,
+  "steady_frames": 922,
+  "backend": {
+    "runtime": "depthai",
+    "version": "3.12.2",
+    "mode": "live",
+    "shaves": 6,
+    "cam_fps": 20.0,
+    "nn_queue": 1,
+    "device_id": "14442C10F14DDCD600",
+    "usb": "SUPER"
+  },
+  "manifest": {
+    "file": "ssdlite-coco-320-fp16-oak.blob",
+    "sha256": "9cc02e124838d64dfe350a22d172e0c193bd1494862b9dbc1b98432d16e01ca5",
+    "size_mb": 12.65,
+    "backend": "oak",
+    "precision": "fp16",
+    "source": "ssdlite-coco-320-fp32-onnx",
+    "openvino": "2022.1",
+    "backend_opts": {
+      "shaves": 6
+    },
+    "arch": "ssdlite",
+    "weights": "coco",
+    "input_size": 320,
+    "head": "ssd",
+    "classes": "coco91",
+    "anchors": "ssdlite-coco-320.anchors.npy",
+    "made_by": "python models/compile_oak.py --variant ssdlite-coco-320-fp32-onnx",
+    "made_at": "2026-11-26T13:18:18Z",
+    "versions": {
+      "python": "3.10.12",
+      "blobconverter": "1.4.3"
+    }
+  },
+  "config": {
+    "frames": "live camera",
+    "n_frames": 100,
+    "warmup_frames": 50,
+    "duration_s": 60,
+    "min_frames": 300,
+    "idle_s": 60,
+    "sample_period_s": 0.5,
+    "reps": 5,
+    "cooldown_s": 10,
+    "governor": "performance",
+    "conf": 0.25,
+    "iou": 0.45,
+    "gate_points": 1.0,
+    "stability_window_s": 300,
+    "device": "oak-live",
+    "label": null,
+    "variants": [
+      "yolov8n-coco-640-fp16-oak",
+      "ssdlite-coco-320-fp16-oak"
+    ]
+  },
+  "meta": {
+    "commit": "af67a2b7be4002399a7365a6ab903dadccb97d9c",
+    "dirty": [],
+    "command": "python bench/live_oak.py --config bench/configs/oak.yaml --fps 5 10 15 20 --reps 3 --cooldown-s 30",
+    "utc": "2026-12-16T09:08:00Z",
+    "host": "MacBook-Pro-de-Loic.local",
+    "machine": "arm64",
+    "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "kernel": "27.2.0",
+    "python": "3.13.18",
+    "model": null,
+    "governor": null
+  }
+}

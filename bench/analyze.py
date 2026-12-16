@@ -55,6 +55,18 @@ plt.rcParams.update(
 )
 
 
+# OAK runs: the camera's own sensors (system.csv oak_* columns, edgetrash/backends/oak_telemetry.py) over the
+# steady state. summary column -> (system.csv column, aggregate). temp_max_c stays the host's.
+OAK_COLS = {
+    "oak_temp_max_c": ("oak_temp_avg_c", "max"),
+    "oak_upa_max_c": ("oak_temp_upa_c", "max"),  # SHAVE array: where the network runs
+    "oak_cpu_css_pct": ("oak_cpu_css_pct", "mean"),
+    "oak_cpu_mss_pct": ("oak_cpu_mss_pct", "mean"),
+    "oak_ddr_peak_mib": ("oak_ddr_used_mib", "max"),
+    "oak_cmx_peak_mib": ("oak_cmx_used_mib", "max"),
+}
+
+
 def window(df: pd.DataFrame | None, col: str, t0: float, t1: float, how: str = "mean"):
     """Mean (or max) of one column between t0 and t1. None if the column or the window is empty."""
     if df is None or col not in df:
@@ -100,6 +112,9 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
         "temp_max_c": float(sys_df.temp_c.max()) if sys_df.temp_c.notna().any() else None,
         "throttled": ",".join(flags) or None,
     }
+    for name, (col, how) in OAK_COLS.items():
+        if (v := window(sys_df, col, t0, t1, how)) is not None:
+            row[name] = v
     for src, df, col in (("pmic", sys_df, "pmic_w"), ("meter", meter, "watts")):
         active = window(df, col, t0, t1)
         if active is not None:
@@ -119,6 +134,7 @@ def stability(run_dir: Path, row: dict) -> dict:
     first, last = steady.total_ms[t < win].quantile(0.95), steady.total_ms[t > t.iloc[-1] - win].quantile(0.95)
     return {
         **{k: row[k] for k in ("device", "variant", "rate_hz", "throttled", "temp_max_c")},
+        "oak_temp_max_c": row.get("oak_temp_max_c"),  # OAK: the camera heats, not the host
         "minutes": round(t.iloc[-1] / 60, 1),
         "p95_first5_ms": first,
         "p95_last5_ms": last,
@@ -281,6 +297,31 @@ def fig_stages(device: str, summary: pd.DataFrame, label: str | None):
     plt.close(fig)
 
 
+def fig_rate(device: str, summary: pd.DataFrame, label: str | None):
+    """Live camera runs (bench/live_oak.py): latency and achieved fps against the camera rate, one line per variant.
+    Only for variants measured at 2+ rates. Read it backwards: the rate where latency is still low and fps still
+    follows the camera is the robot's setting."""
+    s = summary[(summary.device == device) & (summary.rate_hz > 0)]
+    variants = sorted(v for v, g in s.groupby("variant") if g.rate_hz.nunique() > 1)
+    if not variants:
+        return
+    fig, (ax_lat, ax_fps) = plt.subplots(1, 2, figsize=(9, 3.8))
+    top = s.rate_hz.max()
+    ax_fps.plot([0, top], [0, top], color=MUTED, linewidth=0.8, linestyle="--")  # fps = camera rate
+    for color, v in zip(SERIES, variants, strict=False):
+        g = s[s.variant == v].sort_values("rate_hz")
+        ax_lat.plot(g.rate_hz, g.p50_ms, color=color, marker="o", label=v)
+        ax_lat.plot(g.rate_hz, g.p95_ms, color=color, linestyle="--", linewidth=1)
+        ax_fps.plot(g.rate_hz, g.fps, color=color, marker="o", label=v)
+    ax_lat.set(xlabel="camera rate (fps)", ylabel="latency, capture -> boxes (ms)\nsolid p50, dashed p95", ylim=(0, None))
+    ax_fps.set(xlabel="camera rate (fps)", ylabel="frames through the network (fps)\ndashed: = camera rate", ylim=(0, None))
+    ax_fps.legend(frameon=False, fontsize=7, loc="upper left")
+    title(ax_lat, f"{device}: latency and throughput vs camera rate (median of reps)", label)
+    fig.tight_layout()
+    fig.savefig(FIG / f"rate_{device}.png")
+    plt.close(fig)
+
+
 def label_points(fig, ax, d: pd.DataFrame):
     """Direct labels; a label that would overlap an earlier one tries the next offset (points can share a mAP)."""
     placed, renderer = [], fig.canvas.get_renderer()
@@ -342,10 +383,19 @@ def collect_runs(only_device: str | None, meter: pd.DataFrame | None, manifest: 
     return rows, long_runs, samples, labels, dropped
 
 
+def keep_others(new: pd.DataFrame, path: Path, only_device: str | None) -> pd.DataFrame:
+    """With --device, the other devices' rows already in the table stay: only this device's are replaced."""
+    if not only_device or not path.exists():
+        return new
+    old = pd.read_csv(path)
+    old = old[old.device != only_device]
+    return pd.concat([old, new], ignore_index=True).sort_values(["device", "variant"], kind="stable").reset_index(drop=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--meter", type=Path, help="inline meter log, columns t_unix,watts")
-    ap.add_argument("--device", help="only this device")
+    ap.add_argument("--device", help="only this device: its rows and figures are replaced, the other devices' stay")
     args = ap.parse_args()
     meter = load_meter_csv(args.meter) if args.meter else None
     FIG.mkdir(parents=True, exist_ok=True)
@@ -353,7 +403,8 @@ def main():
     manifest = read_manifest()
     rows, long_runs, samples, labels, dropped = collect_runs(args.device, meter, manifest)
     if long_runs:
-        pd.DataFrame(long_runs).to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
+        stab = keep_others(pd.DataFrame(long_runs), OUT / "stability.csv", args.device)
+        stab.to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
     acc = accuracy_table(manifest, dropped)
     if dropped:
         print(f"skipped {len(dropped)} results made with another model file (sha256 != models/manifest.yaml): rerun them")
@@ -368,18 +419,21 @@ def main():
         print("no runs yet under results/raw/")
         return
     summary = summarize(pd.DataFrame(rows))
-    summary.to_csv(OUT / "summary.csv", index=False, float_format="%.3f")
+    keep_others(summary, OUT / "summary.csv", args.device).to_csv(OUT / "summary.csv", index=False, float_format="%.3f")
     print(
         summary[["device", "variant", "rate_hz", "reps", "p50_ms", "p95_ms", "p95_iqr_ms", "fps"]].to_string(
             index=False, float_format="%.1f"
         )
     )
-    for old in FIG.glob("*.png"):  # figures are outputs: regenerate them all, no stale ones
+    # figures are outputs: regenerate them all, no stale ones (with --device: only that device's)
+    stale = [*FIG.glob(f"*_{args.device}.png"), *FIG.glob(f"*_{args.device}_*.png")] if args.device else FIG.glob("*.png")
+    for old in stale:
         old.unlink()
     for device, by_variant in samples.items():
         fig_cdf(device, by_variant, labels[device])
         fig_box(device, by_variant, labels[device])
         fig_stages(device, summary, labels[device])
+        fig_rate(device, summary, labels[device])
         if not acc.empty:
             fig_pareto(device, summary, acc, labels[device])
     print(f"figures -> {FIG.relative_to(REPO)}")
