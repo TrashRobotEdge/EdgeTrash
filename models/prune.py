@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 import torch_pruning as tp
 
-from common import MODEL_DIR, REPO, ULTRALYTICS, pretrained, tag_of
+from common import REPO, ULTRALYTICS, model_path, pretrained, tag_of
 from pruning import split_c2f
 
 
@@ -82,8 +82,8 @@ def main():
         )
         model = yolo.trainer.model
 
-    out = MODEL_DIR / f"{args.arch}-{tag_of(args.weights)}_p{round(100 * (1 - kept))}{'ft' if args.data else ''}.pt"  # ft = fine-tuned
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    removed = round(100 * (1 - kept))
+    out = model_path(f"{args.arch}-{tag_of(args.weights)}_p{removed}{'ft' if args.data else ''}", "pt")  # ft = fine-tuned
     torch.save({"model": model.half(), "train_args": {"imgsz": args.size}, "pruned_macs_kept": kept, "fine_tuned": bool(args.data)}, out)
     print(f"[prune] {out}")
 
