@@ -67,16 +67,10 @@ def per_can_min(m: dict) -> float:
     return (2 * m["approach_m"] / m["v_sweep"] + m["turn_per_can_rad"] / m["turn_rate"] + m["pickup_s"]) / 60
 
 
-def in_view_m(r: float, m: dict) -> float:
-    """How far the robot drives while a can at the lane edge (y = w/2 to the side) is in view, if the detector
-    sees up to r metres: from where it enters the range (forward sqrt(r² - y²)) to where it leaves the
-    side of the field of view (forward y / tan(HFOV/2))."""
-    y, half_fov = m["lane_width"] / 2, math.radians(m["hfov_deg"]) / 2
-    return max(0.0, math.sqrt(max(r**2 - y**2, 0.0)) - y / math.tan(half_fov))
-
-
 def range_needed_m(f_hz: float, m: dict) -> float:
-    """R7: range so that an edge can stays in view for frames_in_view decisions at v_max (inverse of in_view_m)."""
+    """R7: range so that a can at the lane edge (y = w/2 to the side) stays in view for frames_in_view decisions at v_max.
+    It is in view from forward sqrt(r² - y²), where it enters the range r, to forward y / tan(HFOV/2), where it
+    leaves the side of the field of view."""
     y, half_fov = m["lane_width"] / 2, math.radians(m["hfov_deg"]) / 2
     forward = m["frames_in_view"] * m["v_max"] / f_hz + y / math.tan(half_fov)
     return math.hypot(forward, y)
