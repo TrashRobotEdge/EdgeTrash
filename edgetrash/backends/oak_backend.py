@@ -1,9 +1,12 @@
 """OAK-D Pro (Myriad X VPU) through DepthAI v3. For the L1 benchmark we replay frames,
 so every frame is sent host -> VPU over USB (that transfer is in infer_ms, Benchmarking
-p.6 "transfer time"). The .blob takes uint8 planar RGB; scaling to [0, 1] is compiled in."""
+p.6 "transfer time"). The .blob takes uint8 planar RGB; scaling to [0, 1] is compiled in.
+telemetry() gives the camera's own temperature, load and memory: the host monitor can't see them."""
 
 import depthai as dai
 import numpy as np
+
+from edgetrash.backends.oak_telemetry import snapshot
 
 
 class Backend:
@@ -29,7 +32,20 @@ class Backend:
         return [np.asarray(out.getTensor(name, dequantize=True), dtype=np.float32) for name in out.getAllLayerNames()]
 
     def info(self):
-        return {"runtime": "depthai", "version": dai.__version__, "shaves": self.shaves}
+        device = self.pipeline.getDefaultDevice()
+        return {
+            "runtime": "depthai",
+            "version": dai.__version__,
+            "shaves": self.shaves,
+            "device_id": device.getDeviceInfo().getDeviceId(),
+            "usb": device.getUsbSpeed().name,  # SUPER = USB 3 (protocol: the OAK must be on USB 3)
+        }
+
+    def telemetry(self) -> dict:
+        """The camera's own temperature, LEON load and memory, prefixed oak_ (bench/monitor.py adds them
+        to system.csv). Called from the monitor thread while infer() runs: if a reading fails, the monitor
+        keeps the row without these columns (oak_error)."""
+        return {f"oak_{k}": v for k, v in snapshot(self.pipeline.getDefaultDevice()).items()}
 
     def __del__(self):
         if hasattr(self, "pipeline"):

@@ -1,5 +1,6 @@
 """Background system sampler: CPU load, memory, temperature, clock, throttling, PMIC power
-(Benchmarking p.16, p.28). One row every `period` seconds, timestamped with time.time()."""
+(Benchmarking p.16, p.28). One row every `period` seconds, timestamped with time.time().
+With an OAK variant, run.py also passes the backend's telemetry(): oak_* columns from the camera itself."""
 
 import os
 import shutil
@@ -31,9 +32,12 @@ def throttled() -> str | None:
 
 
 class Monitor(threading.Thread):
-    def __init__(self, period: float = 0.5):
+    def __init__(self, period: float = 0.5, extra=None):
+        """extra: optional callable -> dict, merged into every row (the OAK backend's telemetry():
+        the camera's own temperature, load and memory, which the host can't read)."""
         super().__init__(daemon=True)
         self.period, self.rows, self.stop_flag = period, [], threading.Event()
+        self.extra = extra
         self.proc = psutil.Process(os.getpid())
         self.pmic = has_pmic()
         psutil.cpu_percent(percpu=True)  # first call primes the counters
@@ -53,6 +57,11 @@ class Monitor(threading.Thread):
             }
             if self.pmic:
                 row["pmic_w"] = pmic_watts()
+            if self.extra:
+                try:
+                    row.update(self.extra())
+                except Exception as e:  # a failed device reading must not stop a run
+                    row["oak_error"] = f"{type(e).__name__}: {e}"
             self.rows.append(row)
             self.stop_flag.wait(self.period)
 

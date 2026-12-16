@@ -106,7 +106,7 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rat
     det = load_variant(variant, conf=cfg["conf"], iou=cfg["iou"])
     load_s = time.perf_counter() - t_load  # cold start: model file -> ready (p.7)
 
-    mon = Monitor(cfg["sample_period_s"])
+    mon = Monitor(cfg["sample_period_s"], extra=getattr(det.backend, "telemetry", None))  # OAK: the camera's own sensors
     mon.start()
     rows, t_steady = measure(det, frames, cfg, rate)
     t_end = time.time()

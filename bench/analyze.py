@@ -55,6 +55,18 @@ plt.rcParams.update(
 )
 
 
+# OAK runs: the camera's own sensors (system.csv oak_* columns, edgetrash/backends/oak_telemetry.py) over the
+# steady state. summary column -> (system.csv column, aggregate). temp_max_c stays the host's.
+OAK_COLS = {
+    "oak_temp_max_c": ("oak_temp_avg_c", "max"),
+    "oak_upa_max_c": ("oak_temp_upa_c", "max"),  # SHAVE array: where the network runs
+    "oak_cpu_css_pct": ("oak_cpu_css_pct", "mean"),
+    "oak_cpu_mss_pct": ("oak_cpu_mss_pct", "mean"),
+    "oak_ddr_peak_mib": ("oak_ddr_used_mib", "max"),
+    "oak_cmx_peak_mib": ("oak_cmx_used_mib", "max"),
+}
+
+
 def window(df: pd.DataFrame | None, col: str, t0: float, t1: float, how: str = "mean"):
     """Mean (or max) of one column between t0 and t1. None if the column or the window is empty."""
     if df is None or col not in df:
@@ -100,6 +112,9 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
         "temp_max_c": float(sys_df.temp_c.max()) if sys_df.temp_c.notna().any() else None,
         "throttled": ",".join(flags) or None,
     }
+    for name, (col, how) in OAK_COLS.items():
+        if (v := window(sys_df, col, t0, t1, how)) is not None:
+            row[name] = v
     for src, df, col in (("pmic", sys_df, "pmic_w"), ("meter", meter, "watts")):
         active = window(df, col, t0, t1)
         if active is not None:
@@ -119,6 +134,7 @@ def stability(run_dir: Path, row: dict) -> dict:
     first, last = steady.total_ms[t < win].quantile(0.95), steady.total_ms[t > t.iloc[-1] - win].quantile(0.95)
     return {
         **{k: row[k] for k in ("device", "variant", "rate_hz", "throttled", "temp_max_c")},
+        "oak_temp_max_c": row.get("oak_temp_max_c"),  # OAK: the camera heats, not the host
         "minutes": round(t.iloc[-1] / 60, 1),
         "p95_first5_ms": first,
         "p95_last5_ms": last,
