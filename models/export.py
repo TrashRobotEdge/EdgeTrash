@@ -2,7 +2,7 @@
 
     python models/export.py --arch yolov8n --to onnx-fp32 onnx-int8 tflite-fp32 tflite-int8 \
         --calib data/splits/coco-calib.txt
-    python models/export.py --arch ssdlite --weights models/files/ssdlite-cans.pt --to onnx-fp32 --calib data/splits/cans-calib.txt
+    python models/export.py --arch yolov8n --weights models/files/yolov8n-cans.pt --to onnx-int8 --calib data/splits/cans-calib.txt
 
 Variant name = <arch>-<weights tag>-<size>-<precision>-<runtime>, e.g. yolov8n-coco-640-int8-tflite.
 Files go to models/files/ (never git), entries to models/manifest.yaml (in git).

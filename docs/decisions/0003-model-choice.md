@@ -1,6 +1,6 @@
 # 0003: Can detector models
 
-- **Status:** accepted
+- **Status:** accepted, amended 16/12/2026 (SSDLite not fine-tuned for now, see the end)
 - **Date:** 09/12/2026 · **Issue:** #11
 
 ## Context
@@ -44,7 +44,15 @@ Models:
 - `hsv-red` shows what the networks buy us.
 
 ## Consequences
-- Each family keeps its standard training recipe. Ultralytics augments by default (mosaic, scale, flip, HSV); our SSDLite loader (`YoloFolder` in `models/ssdlite.py`) only flips. Known difference: a gap between A and B may come from the recipe, not the architecture. Say so next to any A vs B result.
 - Hailo results come from YOLOv8n only.
 - Training needs a GPU: see "Train on Colab" in `models/README.md`.
 - Revisit YOLO11n only if there is time left after the benchmark and Hailo support is checked.
+
+## Amendment 16/12/2026: SSDLite stays on COCO weights for now
+- **Decision:** only YOLOv8n is fine-tuned on cans. SSDLite stays in the latency / power benchmark with its COCO weights, with no can accuracy.
+- **Because:**
+  - The network's compute doesn't depend on the weights, so latency and power of the two families still compare.
+  - Only 16–21/12 + 05–06/01 are left before final prep, and the benchmark runs come first.
+  - Our SSDLite recipe was weak: flips only, no validation. Its accuracy gap to YOLOv8n would have been the recipe as much as the architecture.
+- **Cost:** no A vs B accuracy comparison on cans. The report says so.
+- **Revisit** if time is left after the device sweeps: `git log` has the removed `train_ssdlite` and `YoloFolder`.

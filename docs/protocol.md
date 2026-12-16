@@ -12,7 +12,7 @@
 | D3 | Autonomy on one battery | **60 min (decided)** | Mission requirement (professor 02/12: battery autonomy is hard) |
 | D4 | Quality gate | mAP@0.5:0.95 drop ≤ **1 point** vs FP32 | p.31 "e.g. > 1 % drop". Points, not relative % |
 | D5 | Recall target | from the mission: ≥ 95 % of cans picked. Pass = Wilson 95 % **lower bound** ≥ target | A point estimate on a few hundred cans can't prove 95 % (p.31: ± 95 % CI) |
-| D6 | Architectures (issue #11) | YOLOv8n + SSDLite-MobileNetV3 (decided 09/12, [ADR 0003](decisions/0003-model-choice.md)) | Both fine-tuned on our cans. Two families, so the comparison isn't one architecture only (p.24) |
+| D6 | Architectures (issue #11) | YOLOv8n + SSDLite-MobileNetV3 (decided 09/12, [ADR 0003](decisions/0003-model-choice.md)) | YOLOv8n fine-tuned on our cans; SSDLite on COCO weights for now (latency / power only, ADR 0003 amendment). Two families, so the comparison isn't one architecture only (p.24) |
 | D7 | Dataset size | ≥ 400 test can **instances** (± 3 pts at 90 % recall), more around 1–1.5 m, ≥ 200 negative frames | Sets the width of the recall bounds (D5) and of each distance bin (R7) |
 | D8 | Hailo PCIe link | leave the default, record it | Gen 2 vs Gen 3 changes results (p.19, p.28) |
 | D9 | Colour vs grayscale | second priority, only if time | Costs one fine-tune per model |
@@ -60,7 +60,7 @@ With the detector in the loop, **rate is the binding requirement**: R7 grows as 
 `python bench/mission.py` → `results/mission/configs.csv`: per robot config and variant, R1 / R2 pass or fail and autonomy in minutes, from `results/summary.csv`. Sight distance joins it once recall per distance exists (#58, #60).
 
 ## 2. Workload (p.12–13, p.24)
-- **Models:** the D6 architectures fine-tuned on our dataset. COCO-pretrained weights are only the starting point. Vendor pre-compiled files (Hailo zoo `.hef`) are a **reference**, never a result about our models.
+- **Models:** the D6 architectures (YOLOv8n fine-tuned on our dataset, SSDLite on COCO weights for now). COCO-pretrained weights are only the starting point. Vendor pre-compiled files (Hailo zoo `.hef`) are a **reference**, never a result about our models.
 - **Weights change accuracy, and some of the speed.** The network's compute doesn't depend on the weights, but post-processing, Hailo's host-side NMS and HSV scale with the number of detections (`n_dets` in `frames.csv`). COCO frames hold many objects, ours one or two: COCO makes those stages look slower than they will be. The pipeline is built and debugged now with COCO weights (the "dry run", `results/raw/vm/`), then rerun on our frames (#64).
 - **Accuracy set:** our test split (file list + checksums in `data/splits/`), with **negatives** (no can, red objects that aren't cans). Slices for robustness: low light, partly hidden (R5). Dry run: 500 fixed COCO val2017 images (`data/splits/coco-eval.txt`, seed 0).
 - **Calibration set:** disjoint from test (p.13). Dry run: 200 other COCO images (`coco-calib.txt`).
