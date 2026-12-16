@@ -5,8 +5,8 @@
     python3 data/coco_eval.py fetch --root <dir>   # offline Pi: fill <dir> on a USB stick, then cp -r <dir>/. ~/EdgeTrash/
 
 make writes data/coco/annotations/coco-eval-subset.json: the images of data/splits/coco-eval.txt
-(bench frames are a subset of it) with their annotations, URL and sha256. setup/bundle.sh ships
-that file; fetch reads it. Standard library only: runs on a Pi before any venv exists.
+(bench frames are a subset of it) with their annotations, URL and sha256. That file is in git;
+fetch reads it (setup.sh runs it on the Pis). Standard library only: runs on a Pi before any venv exists.
 """
 
 import argparse
@@ -82,7 +82,7 @@ def main():
     if args.step == "make":
         make()
     elif not SUBSET.exists():
-        raise SystemExit(f"{SUBSET} missing: on the VM run python3 data/coco_eval.py make; on a Pi it comes with the bundle")
+        raise SystemExit(f"{SUBSET} missing: it is in git: git pull")
     else:
         fetch(args.root)
 

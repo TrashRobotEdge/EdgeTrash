@@ -1,6 +1,6 @@
 # Models
 
-**No model files in git.** They live in `models/files/` (ignored). Each one is listed in `manifest.yaml` (in git) with its SHA-256, size, settings, tool versions and **the exact command that built it**. `edgetrash` refuses to load a file whose checksum doesn't match. To move files to a Pi: `setup/bundle.sh` ([setup/README.md](../setup/README.md)).
+**No model files in git.** They live in `models/files/` (ignored). Each one is listed in `manifest.yaml` (in git) with its SHA-256, size, settings, tool versions and **the exact command that built it**. `edgetrash` refuses to load a file whose checksum doesn't match. On a Pi, `setup/setup.sh` downloads them from the release (`models/fetch.sh`).
 
 **Download** (no need to rebuild): `bash models/fetch.sh` gets every file in `manifest.yaml` from release `models-v2`, `bash models/fetch.sh FILE...` only those (TrashLocalisation's setup does this). Files already there with the right checksum are skipped. Rebuilt a model? Publish a new release and bump `TAG` in `fetch.sh`.
 

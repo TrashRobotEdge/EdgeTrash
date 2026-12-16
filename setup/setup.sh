@@ -92,6 +92,12 @@ versions() {
   (cd "$REPO" && .venv/bin/pip list 2>/dev/null | grep -i -E '^(numpy|opencv-python-headless|onnxruntime|ai-edge-litert|depthai|apache-tvm|torch|ultralytics|litert-torch) ' | sed 's/^/  /') || true
 }
 
+pi_data() {  # model files (GitHub release) + COCO eval images (cocodataset.org), sha256-checked, skipped when already there
+  apt_install curl
+  bash "$REPO/models/fetch.sh" || die "model download failed: is the Pi on the internet (hotspot)?"
+  python3 "$REPO/data/coco_eval.py" fetch || die "COCO images not fetched: is the Pi on the internet (hotspot)?"
+}
+
 smoke() {
   say "Smoke test: a few frames of every variant this config can run"
   (cd "$REPO" && .venv/bin/python bench/smoke.py --config "bench/configs/$CONFIG.yaml")
@@ -193,10 +199,10 @@ vm_hailo() {  # compiler only: no smoke test (nothing runs without the chip)
 pick_config
 say "Config: $CONFIG"
 case "$CONFIG" in
-  pi4-cpu)   pi_cpu 4 ;;
-  pi5-cpu)   pi_cpu 5 ;;
-  pi5-hailo) pi5_hailo ;;
-  oak)       oak ;;
+  pi4-cpu)   pi_cpu 4; pi_data ;;
+  pi5-cpu)   pi_cpu 5; pi_data ;;
+  pi5-hailo) pi5_hailo; pi_data ;;
+  oak)       oak; pi_data ;;
   vm-dev)    vm_dev ;;
   vm-hailo)  vm_hailo; exit 0 ;;
   *) die "unknown config $CONFIG (one of: ${CONFIGS[*]})" ;;

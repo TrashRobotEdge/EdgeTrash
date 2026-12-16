@@ -36,7 +36,11 @@ report/*.synctex.gz
 .DS_Store
 .vscode/
 # benchmark kit: data, models and training runs stay local
-data/coco/
+# except the eval annotation subset (0.7 MB, CC BY 4.0, no images): a Pi fetches the images from it
+data/coco/*
+!data/coco/annotations/
+data/coco/annotations/*
+!data/coco/annotations/coco-eval-subset.json
 models/files/
 runs/
 edgetrash-bundle.tar
