@@ -63,13 +63,10 @@ apt_install() {
   ok "apt: installed ${missing[*]}"
 }
 
-need_venv() {  # the venv module, whatever the distro calls its package (python3-venv, python3.10-venv)
-  "${1:-python3}" -c "import ensurepip" 2>/dev/null && { ok "python venv module: there"; return; }
-  apt_install "$(basename "${1:-python3}")-venv"
-}
-
 make_venv() {  # $1 = venv dir, $2 = extra venv flags, $3 = python
-  [[ -x "$1/bin/pip" ]] || "${3:-python3}" -m venv ${2:-} "$1"  # bin/pip: a run stopped mid-venv leaves one without it
+  local py="${3:-python3}"
+  "$py" -c "import ensurepip" 2>/dev/null || apt_install "$py-venv"  # Debian/Ubuntu ship the venv module separately (python3-venv, python3.10-venv)
+  [[ -x "$1/bin/pip" ]] || "$py" -m venv ${2:-} "$1"  # bin/pip: a run stopped mid-venv leaves one without it
   "$1/bin/pip" install -q --upgrade "pip==25.3"
   ok "venv: $1 ($("$1/bin/python" --version))"
 }
@@ -105,7 +102,6 @@ smoke() {
 
 pi_cpu() {
   check_board "$1"
-  need_venv
   apt_install python3-dev
   # Pi 5: pi5-cpu and pi5-hailo share this venv, and Hailo's Python binding only comes from apt
   make_venv "$REPO/.venv" "$([[ $1 == 5 ]] && echo --system-site-packages)"
@@ -115,7 +111,6 @@ pi_cpu() {
 
 pi5_hailo() {
   check_board 5
-  need_venv
   apt_install python3-dev dkms hailo-all
   # HailoRT version is a fixed factor (protocol): a routine apt upgrade must not move it
   $SUDO apt-mark hold hailort python3-hailort hailort-pcie-driver >/dev/null && ok "apt: HailoRT held at $(dpkg-query -W -f='${Version}' hailort)" ||
@@ -132,7 +127,6 @@ pi5_hailo() {
 }
 
 oak() {
-  need_venv
   apt_install python3-dev usbutils
   local rule=/etc/udev/rules.d/80-movidius.rules
   if [[ ! -f $rule ]]; then  # DepthAI needs USB access without root
@@ -148,7 +142,6 @@ oak() {
 }
 
 vm_dev() {
-  need_venv
   apt_install python3-dev curl unzip  # COCO and models/fetch.sh download with curl
   make_venv "$REPO/.venv"
   if [[ $(uname -m) == x86_64 ]]; then
@@ -178,7 +171,6 @@ vm_dev() {
 vm_hailo() {  # compiler only: no smoke test (nothing runs without the chip)
   [[ $(uname -m) == x86_64 ]] || die "the Hailo compiler needs an x86_64 machine, this one is $(uname -m)"
   [[ -f "$DFC" ]] || die "give the Dataflow Compiler wheel: --dfc <path to hailo_dataflow_compiler-3.33.0-...whl> (how to get it: setup/README.md)"
-  need_venv python3.10
   apt_install python3.10-dev python3-tk graphviz libgraphviz-dev
   make_venv "$REPO/.venv-hailo" "" python3.10
   "$REPO/.venv-hailo/bin/pip" install -q "$DFC"
