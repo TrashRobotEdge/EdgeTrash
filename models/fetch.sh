@@ -13,7 +13,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 "$url/SHA256SUMS" -o "$tmp/all"
 if [ $# -gt 0 ]; then
-  awk -v want=" $* " 'index(want, " " $2 " ")' "$tmp/all" >"$tmp/SHA256SUMS"
+  # keep the lines of the asked files
+  for f in "$@"; do awk -v f="$f" '$2 == f' "$tmp/all"; done >"$tmp/SHA256SUMS"
   [ "$(wc -l <"$tmp/SHA256SUMS")" -eq $# ] || { echo "[XX] not all of '$*' are in release $TAG"; exit 1; }
 else
   mv "$tmp/all" "$tmp/SHA256SUMS"
