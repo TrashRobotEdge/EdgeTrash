@@ -16,7 +16,7 @@ TORCH_INDEX="https://download.pytorch.org/whl/cpu"
 HAILO_ZOO_TAG="v2.17"  # Hailo Model Zoo: pairs with DFC 3.33.0 / HailoRT 4.23.0
 CONFIG="" YES=0 DFC=""
 export PYTHONPATH=""            # a sourced ROS setup leaks its packages into our venv otherwise
-export PYTHONIOENCODING=utf-8
+export PYTHONIOENCODING=utf-8  # output and logs stay UTF-8 whatever the locale (some VMs default Python to latin-1)
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -138,6 +138,7 @@ oak() {
   pip_extras "oak,onnx,bench"
   "$REPO/.venv/bin/python" -c "import depthai as d; n=len(d.Device.getAllAvailableDevices()); print(f'  [ok] OAK devices found: {n}') if n else print('  [!!] no OAK found: plug it into a blue USB 3 port')"
   echo "  USB tree (OAK must show 5000M = USB 3, Benchmarking p.6):"; lsusb -t | sed 's/^/    /'
+  # not every machine running this config has cpufreq (a VM or laptop): performance_governor would fail there
   if [[ -d /sys/devices/system/cpu/cpu0/cpufreq ]]; then performance_governor; fi
 }
 
