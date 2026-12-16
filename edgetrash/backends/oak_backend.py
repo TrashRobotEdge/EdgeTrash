@@ -47,6 +47,16 @@ class Backend:
         keeps the row without these columns (oak_error)."""
         return {f"oak_{k}": v for k, v in snapshot(self.pipeline.getDefaultDevice()).items()}
 
+    def close(self):
+        """Stop the pipeline and release the camera: a second backend in the same process (smoke.py runs every
+        variant in one) can't open a device that is still held, DepthAI then reports X_LINK_INSUFFICIENT_PERMISSIONS."""
+        if getattr(self, "pipeline", None) is None:
+            return
+        device = self.pipeline.getDefaultDevice()
+        self.pipeline.stop()
+        if device is not None and not device.isClosed():
+            device.close()
+        self.pipeline = None
+
     def __del__(self):
-        if hasattr(self, "pipeline"):
-            self.pipeline.stop()
+        self.close()

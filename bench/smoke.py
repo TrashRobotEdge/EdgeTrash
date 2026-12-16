@@ -26,6 +26,7 @@ def main():
     ok, missing = available(cfg["variants"])
     failed = []
     for v in ok:
+        det = None
         try:
             det = load_variant(v)
             times = [det(f)[1] for f in frames]
@@ -34,6 +35,9 @@ def main():
         except Exception:
             failed.append(v)
             print(f"[FAIL] {v}\n{traceback.format_exc(limit=3)}")
+        finally:
+            if det is not None and hasattr(det.backend, "close"):
+                det.backend.close()  # OAK: release the camera before the next variant opens it
     for v in missing:
         print(f"[--]   {v:42} no model file: VM -> bash models/fetch.sh, Pi -> USB bundle (setup/README.md)")
     sys.exit(1 if failed else 0)
