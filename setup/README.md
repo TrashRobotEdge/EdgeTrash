@@ -12,38 +12,38 @@
 | `vm-hailo` | x86_64 VM / laptop | Hailo Dataflow Compiler 3.33.0 + Model Zoo v2.17 in `.venv-hailo` | needs the DFC wheel (below) |
 
 ## Class day runbook (Pi)
-1. **Flash** with Raspberry Pi Imager: *Raspberry Pi OS (64-bit)*, Trixie ([ADR 0001](../docs/decisions/0001-one-os-raspberry-pi-os.md)). In *OS customisation*: hostname (`pi4-trash`, `pi5-trash`), user + password, **Wi-Fi = the phone hotspot** we use in class, **enable SSH**.
-2. **On the laptop (VM):** `bash setup/bundle.sh` → `edgetrash-bundle.tar` (repo + model files + eval annotations, checksummed). No COCO images: the Pi fetches them (~1 min on the VM's network, checksums checked). Copy it to a USB stick. Needs the `vm-dev` setup with COCO and the model files (`bash models/fetch.sh`, ~1 min).
-   - A USB cable between Pi and laptop is *not* a file link out of the box (on the Pi 5 that port is power). Use a stick, or `scp edgetrash-bundle.tar <user>@<pi>.local:~` over the hotspot.
-3. **On the Pi** (keyboard or `ssh <user>@<pi>.local`):
-   ```bash
-   tar xf /media/$USER/<stick>/edgetrash-bundle.tar -C ~     # or ~/edgetrash-bundle.tar if you used scp
-   bash ~/edgetrash-bundle/install.sh                         # clones ~/EdgeTrash, copies models, fetches COCO images, runs setup.sh
-   ```
-   Pick the config. `pi5-hailo` the first time: it installs the driver, then asks for `sudo reboot`. Reboot and run `bash ~/EdgeTrash/setup/setup.sh` again.
-4. **Run the sweep** on the Pi (idle baseline + every variant × reps, with cool-downs). `nohup` because a hotspot drop would kill a run tied to the ssh session; then log out, so nothing else runs during it (protocol §5):
-   ```bash
-   cd ~/EdgeTrash && nohup .venv/bin/python bench/sweep.py --config bench/configs/<config>.yaml > sweep.log 2>&1 &
-   ```
-   Wait for it to finish (`tail sweep.log`) before the next steps: they must not run during a measurement.
-5. **Hailo only, once per `.hef`:** save where its NMS runs and its thresholds (protocol §3):
-   ```bash
-   mkdir -p results/raw/pi5-hailo/hef && for f in models/files/*-hailo.hef; do hailortcli parse-hef "$f" > results/raw/pi5-hailo/hef/$(basename "$f" .hef).txt; done
-   ```
-6. **Accuracy on the device** (protocol step 6.4), per variant:
-   ```bash
-   .venv/bin/python bench/accuracy.py --device <device> --variant <v> --split data/splits/coco-eval.txt --ann data/coco/annotations/coco-eval-subset.json
-   ```
-7. **Bring results back** (on the laptop), then commit them:
-   ```bash
-   scp -r <user>@<pi>.local:~/EdgeTrash/results/raw/<device> results/raw/
-   scp <user>@<pi>.local:~/EdgeTrash/models/manifest.yaml models/manifest.yaml   # only if you ran compile_tvm.py on the Pi
-   git diff models/manifest.yaml   # must show only the new *-tvm_* entries
-   ```
+Before: SD card flashed with Raspberry Pi Imager, *Raspberry Pi OS (64-bit)* Trixie ([ADR 0001](../docs/decisions/0001-one-os-raspberry-pi-os.md)). In *OS customisation*: hostname (`pi4-trash`, `pi5-trash`), user + password, **Wi-Fi = the phone hotspot** (with data: the Pi downloads packages, models and images), **enable SSH**. Pi 4: fan on (it throttles after ~4 min without one, [results](../docs/hardware/pi4-logs/RESULTS.md)). Inline meter between the power supply and the Pi.
 
-**Success = the smoke test prints a p50 for every variant that has a model file.**
+**1. Connect** from the laptop: `ssh <user>@<pi-ip>` (IP from the phone's hotspot list; `<host>.local` may not resolve from a VirtualBox VM).
 
-Every command (smoke, one run, accuracy, analyze): [bench/README.md](../bench/README.md).
+**2. Install, once per Pi** (re-run any time, it only adds what's missing):
+```bash
+sudo apt install -y git
+git clone https://github.com/TrashRobotEdge/EdgeTrash.git ~/EdgeTrash && cd ~/EdgeTrash
+bash setup/setup.sh --config pi5-hailo
+```
+- Pi 5: `pi5-hailo` (the first time it asks for `sudo reboot`: reboot, ssh back, same line again). `pi5-cpu` shares its install.
+- Pi 4: `pi4-cpu`, then `oak` with the OAK in a blue USB 3 port.
+- Success = green `[ok]` lines, models and 500 COCO images downloaded, then one `[ok] <variant> p50 … ms` per variant. `[--]` for TVM is normal (compiled in S4). **Any `[FAIL]` or `[XX]`: stop, send the output.**
+
+**3. Measure, one config at a time.** Start the meter log (rd-usb on the laptop) first, then on the Pi:
+```bash
+cd ~/EdgeTrash && git pull && nohup bash bench/device.sh pi5-hailo --reps 1 > device.log 2>&1 &
+exit    # log out: nothing else may run during a measurement (protocol §5)
+```
+- Order: Pi 5 → `pi5-hailo`, then `pi5-cpu`. Pi 4 → `pi4-cpu`, then `oak`. First session `--reps 1`; the protocol's 5 reps: no `--reps`.
+- Progress (new ssh): `tail -f ~/EdgeTrash/device.log`. Lines in order: `idle -> …` (60 s doing nothing: idle power), one `<variant> rep 0: p50 … p95 … (N frames)` per variant, accuracy (`1/500 … 500/500` then a JSON line with mAP, precision, recall, F1) per variant, then `== done` and the `scp` line for the laptop.
+- When it says done: stop the meter log and save its CSV export as `results/meter/<device>-<yyyymmdd>.csv` on the laptop.
+
+**4. Back on the laptop** (EdgeTrash folder, venv active):
+```bash
+scp -r <user>@<pi-ip>:~/EdgeTrash/results/raw/<device> results/raw/   # the line device.sh printed
+python bench/analyze.py                                               # results/summary.csv, accuracy.csv, figures/
+git add results && git commit -m "feat(results): <device> first pass"
+```
+TVM (S4): `compile_tvm.py` on the Pi changes `models/manifest.yaml`: bring it back with `scp` too and check `git diff models/manifest.yaml` shows only the new `*-tvm_*` entries.
+
+What each file holds: [bench/README.md](../bench/README.md).
 
 ## Hailo Dataflow Compiler (to build our own `.hef`)
 Only needed on the machine that compiles (VM/laptop), never on the Pi. It must be **DFC 3.33.0**: Hailo Model Zoo v2.17 pairs it with HailoRT 4.23.0, which is what Raspberry Pi OS Trixie ships. A `.hef` from a newer DFC may not run on an older HailoRT.
@@ -55,11 +55,11 @@ Only needed on the machine that compiles (VM/laptop), never on the Pi. It must b
 
 If 3.33.0 isn't listed even in *Archive*, the account may lack access: ask on community.hailo.ai. **Don't take 3.34.** Until then, `python models/compile_hailo.py --zoo yolov8n` gets Hailo's pre-compiled reference `.hef` (a vendor reference, not our model).
 
-**No internet on the Pi:** `setup.sh` still needs it (apt, PyPI): use the hotspot for that. Only the COCO images can come by stick: on the laptop, `python3 data/coco_eval.py fetch --root /media/$USER/<stick>/edgetrash-data`, then on the Pi `cp -r /media/$USER/<stick>/edgetrash-data/. ~/EdgeTrash/` and re-run `install.sh` (it skips images already there).
+**No internet on the Pi:** `setup.sh` can't work (apt, PyPI). Use a hotspot with data. `setup/bundle.sh` (USB stick) is the old path, only worth it if model downloads are blocked.
 
 ## When it fails
 Write it in [docs/problems.md](../docs/problems.md) (symptom → diagnosis → alternatives). Known ones:
 - Hailo not answering after the first install → reboot.
-- `install.sh` stops on files in the way (second class day) → do what it prints, re-run.
+- `git pull` refuses (files in the way): results already copied to the laptop can be deleted on the Pi, then pull again.
 - OAK not found → replug after the udev rule, use a blue USB 3 port.
 - Governor back to `ondemand` after a reboot → re-run the script (`bench/run.py` warns).
