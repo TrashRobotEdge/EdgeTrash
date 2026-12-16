@@ -24,9 +24,9 @@ Edge AI project (Université Côte d'Azur, G. Rocher). Robot counterpart: **[Tra
 ```bash
 git clone https://github.com/TrashRobotEdge/EdgeTrash.git   # public: no GitHub login needed
 cd EdgeTrash
-bash setup/setup.sh --config vm-dev   # ~7 min. Say yes to the COCO download (1 GB). The smoke test fails here: no model files yet
+bash setup/setup.sh --config vm-dev   # ~7 min. Say yes to the COCO download (1 GB). The smoke test shows `[--]` for every model: no model files yet
 source .venv/bin/activate && unset PYTHONPATH   # every new shell. unset: a sourced ROS leaks its packages in and breaks pytest
-bash models/fetch.sh           # ~1 min: every model file into models/files/ (release models-v2)
+bash models/fetch.sh           # ~1 min: every model file into models/files/
 bash bench/dryrun.sh measure   # ~30 min: accuracy, latency, results/summary.csv, results/accuracy.csv, results/figures/
 ```
 - Checking a code change? `python bench/smoke.py --config bench/configs/vm-dev.yaml` runs every variant on a few frames. Run `measure` only when you need the tables and figures again: it reruns accuracy only for models or inputs that changed.

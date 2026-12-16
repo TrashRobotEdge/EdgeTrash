@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the prebuilt model files into models/files/ and checks them, instead of building them
-# with bench/dryrun.sh models. Needed on ARM (litert-torch has x86_64 Linux wheels only).
+# with bench/dryrun.sh models. Every machine uses these; rebuild them yourself only when you change
+# a model: bash bench/dryrun.sh models (x86_64 only: litert-torch has no ARM wheels).
 #   bash models/fetch.sh            every file of the release
 #   bash models/fetch.sh FILE...    only these (TrashLocalisation needs one)
 # Files already in models/files/ with the right checksum are skipped.
@@ -13,7 +14,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 "$url/SHA256SUMS" -o "$tmp/all"
 if [ $# -gt 0 ]; then
-  awk -v want=" $* " 'index(want, " " $2 " ")' "$tmp/all" >"$tmp/SHA256SUMS"
+  # keep the lines of the asked files
+  for f in "$@"; do awk -v f="$f" '$2 == f' "$tmp/all"; done >"$tmp/SHA256SUMS"
   [ "$(wc -l <"$tmp/SHA256SUMS")" -eq $# ] || { echo "[XX] not all of '$*' are in release $TAG"; exit 1; }
 else
   mv "$tmp/all" "$tmp/SHA256SUMS"

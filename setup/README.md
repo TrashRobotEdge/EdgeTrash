@@ -1,6 +1,6 @@
 # Setup: one script, every device
 
-`bash setup/setup.sh` asks which config the machine is, installs exactly that (pinned versions), sets the CPU governor, prints versions, and runs a smoke test. Re-run it any time: it only adds what's missing.
+`bash setup/setup.sh` asks which config the machine is, installs exactly that (pinned versions), prints versions and runs a smoke test (`vm-hailo`: no smoke test). On Pis it also sets the CPU governor and downloads the models and COCO images. Re-run it any time: it only adds what's missing.
 
 | Config | Machine | Installs | Checks |
 |---|---|---|---|
@@ -22,7 +22,7 @@ sudo apt install -y git
 git clone https://github.com/TrashRobotEdge/EdgeTrash.git ~/EdgeTrash && cd ~/EdgeTrash
 bash setup/setup.sh --config pi5-hailo
 ```
-- Pi 5: `pi5-hailo` (the first time it asks for `sudo reboot`: reboot, ssh back, same line again). `pi5-cpu` shares its install.
+- Pi 5: `pi5-hailo` (the first time it asks for `sudo reboot`: reboot, ssh back, same line again). `pi5-cpu` shares its venv and also installs the `tvm` extra (apache-tvm): run it before compiling TVM in S4.
 - Pi 4: `pi4-cpu`, then `oak` with the OAK in a blue USB 3 port.
 - Success = green `[ok]` lines, models and 500 COCO images downloaded, then one `[ok] <variant> p50 … ms` per variant. `[--]` for TVM is normal (compiled in S4). **Any `[FAIL]` or `[XX]`: stop, send the output.**
 
@@ -55,11 +55,10 @@ Only needed on the machine that compiles (VM/laptop), never on the Pi. It must b
 
 If 3.33.0 isn't listed even in *Archive*, the account may lack access: ask on community.hailo.ai. **Don't take 3.34.** Until then, `python models/compile_hailo.py --zoo yolov8n` gets Hailo's pre-compiled reference `.hef` (a vendor reference, not our model).
 
-**No internet on the Pi:** `setup.sh` can't work (apt, PyPI). Use a hotspot with data. `setup/bundle.sh` (USB stick) is the old path, only worth it if model downloads are blocked.
-
 ## When it fails
 Write it in [docs/problems.md](../docs/problems.md) (symptom → diagnosis → alternatives). Known ones:
 - Hailo not answering after the first install → reboot.
 - `git pull` refuses (files in the way): results already copied to the laptop can be deleted on the Pi, then pull again.
 - OAK not found → replug after the udev rule, use a blue USB 3 port.
 - Governor back to `ondemand` after a reboot → re-run the script (`bench/run.py` warns).
+- No internet on the Pi: `setup.sh` can't work (apt, PyPI). Use a hotspot with data. `setup/bundle.sh` (USB stick) is the old path, only worth it if model downloads are blocked. And `fetch.sh` needs GitHub even when the model files are already there, so the bundle doesn't make an offline setup work today.
