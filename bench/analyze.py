@@ -188,7 +188,7 @@ def accuracy_table(manifest: dict, dropped: list) -> pd.DataFrame:
 
 
 def chunks(items: list, n: int = len(SERIES)):
-    return [items[i : i + n] for i in range(0, len(items), n)] or [[]]
+    return [items[i : i + n] for i in range(0, len(items), n)]
 
 
 def log_x(ax):
@@ -208,22 +208,18 @@ def fig_cdf(device: str, samples: dict, label: str | None):
     """One CDF per architecture, so a colour means the same variant within a figure and runtimes/precisions compare."""
     for arch in sorted({n.split("-")[0] for n in samples}):
         for k, names in enumerate(chunks(sorted(n for n in samples if n.split("-")[0] == arch))):
-            cdf(device, arch, k, names, samples, label)
-
-
-def cdf(device: str, arch: str, k: int, names: list, samples: dict, label: str | None):
-    fig, ax = plt.subplots(figsize=(7, 4))
-    for color, name in zip(SERIES, names, strict=False):  # names <= 8 per chunk
-        x = np.sort(samples[name])
-        ax.plot(x, np.arange(1, len(x) + 1) / len(x), color=color, label=name)
-    ax.axhline(0.95, color=MUTED, linewidth=0.8, linestyle="--")
-    ax.set(xlabel="pipeline latency, frame in RAM -> boxes (ms)", ylabel="fraction of frames (dashed: p95)")
-    log_x(ax)
-    title(ax, f"{device}, {arch}: latency CDF (all repetitions pooled)", label)
-    ax.legend(frameon=False, fontsize=7, loc="lower right")
-    fig.tight_layout()
-    fig.savefig(FIG / f"latency_cdf_{device}_{arch}{f'_{k}' if k else ''}.png")
-    plt.close(fig)
+            fig, ax = plt.subplots(figsize=(7, 4))
+            for color, name in zip(SERIES, names, strict=False):  # names <= 8 per chunk
+                x = np.sort(samples[name])
+                ax.plot(x, np.arange(1, len(x) + 1) / len(x), color=color, label=name)
+            ax.axhline(0.95, color=MUTED, linewidth=0.8, linestyle="--")
+            ax.set(xlabel="pipeline latency, frame in RAM -> boxes (ms)", ylabel="fraction of frames (dashed: p95)")
+            log_x(ax)
+            title(ax, f"{device}, {arch}: latency CDF (all repetitions pooled)", label)
+            ax.legend(frameon=False, fontsize=7, loc="lower right")
+            fig.tight_layout()
+            fig.savefig(FIG / f"latency_cdf_{device}_{arch}{f'_{k}' if k else ''}.png")
+            plt.close(fig)
 
 
 def fig_box(device: str, samples: dict, label: str | None):
