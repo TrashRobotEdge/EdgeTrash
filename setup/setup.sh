@@ -209,4 +209,4 @@ case "$CONFIG" in
 esac
 versions
 smoke || warn "smoke test failed: see above, then docs/problems.md"
-say "Next: .venv/bin/python bench/sweep.py --config bench/configs/$CONFIG.yaml (steps: setup/README.md)"
+say "Next: nohup bash bench/device.sh $CONFIG --reps 1 > device.log 2>&1 &   then log out (setup/README.md)"
