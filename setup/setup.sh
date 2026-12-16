@@ -153,7 +153,9 @@ vm_dev() {
     pip_extras "onnx,tflite,bench,dev"
     bash models/fetch.sh
   fi
-  .venv/bin/pre-commit install >/dev/null && ok "pre-commit hook installed"
+  # one command per line: under set -e a failure stops the script (inside an && list it wouldn't)
+  .venv/bin/pre-commit install >/dev/null
+  ok "pre-commit hook installed"
   if [[ ! -d data/coco/val2017 ]]; then
     local yn=y; [[ $YES == 1 ]] || read -r -p "  Download COCO val2017 (1 GB) for the dry run? [y/N] " yn
     if [[ $yn == [yY]* ]]; then
@@ -161,13 +163,15 @@ vm_dev() {
       ( cd data/coco
         curl -fL --retry 5 -O http://images.cocodataset.org/zips/val2017.zip
         curl -fL --retry 5 -O http://images.cocodataset.org/annotations/annotations_trainval2017.zip
-        unzip -q val2017.zip && unzip -q annotations_trainval2017.zip annotations/instances_val2017.json
+        unzip -q val2017.zip
+        unzip -q annotations_trainval2017.zip annotations/instances_val2017.json
         rm val2017.zip annotations_trainval2017.zip )
     fi
   fi
   if [[ -d data/coco/val2017 ]]; then
-    .venv/bin/python data/coco_splits.py >/dev/null && .venv/bin/python data/coco_eval.py make >/dev/null &&
-      ok "COCO splits + eval annotation subset written"
+    .venv/bin/python data/coco_splits.py >/dev/null
+    .venv/bin/python data/coco_eval.py make >/dev/null
+    ok "COCO splits + eval annotation subset written"
   fi
 }
 
