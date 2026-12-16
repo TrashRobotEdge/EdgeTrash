@@ -73,9 +73,11 @@ def measure(det, frames: list, cfg: dict, rate: float | None) -> tuple[list[dict
     """The timed loop. Returns one row per frame and the unix time the steady state started."""
     warmup, duration, min_frames = cfg["warmup_frames"], cfg["duration_s"], cfg["min_frames"]
     rows, i = [], 0
-    t_steady = time.time() if warmup == 0 else None
+    t_steady = None
     next_tick = time.perf_counter()
     while True:
+        if i == warmup:
+            t_steady = time.time()
         if rate and i >= warmup:  # warm-up runs flat-out, the steady state is paced
             time.sleep(max(0.0, next_tick - time.perf_counter()))
             next_tick = max(next_tick, time.perf_counter()) + 1 / rate  # a slow frame doesn't build up a backlog
@@ -94,8 +96,6 @@ def measure(det, frames: list, cfg: dict, rate: float | None) -> tuple[list[dict
             }
         )
         i += 1
-        if i == warmup:
-            t_steady = time.time()
         if t_steady and time.time() - t_steady >= duration and i - warmup >= min_frames:
             return rows, t_steady
 
