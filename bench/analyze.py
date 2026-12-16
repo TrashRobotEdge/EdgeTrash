@@ -71,8 +71,8 @@ def idle_power(device_dir: Path, meter: pd.DataFrame | None) -> dict:
     return {"pmic_w": window(sys_df, "pmic_w", m["t_start"], m["t_end"]), "meter_w": window(meter, "watts", m["t_start"], m["t_end"])}
 
 
-def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict, pd.Series]:
-    m = json.loads((run_dir / "meta.json").read_text())
+def per_run(run_dir: Path, m: dict, idle: dict, meter: pd.DataFrame | None) -> tuple[dict, pd.DataFrame]:
+    """One run's summary row (m = its meta.json) and its steady-state frames."""
     frames = pd.read_csv(run_dir / "frames.csv")
     steady = frames[~frames.warmup]
     sys_df = pd.read_csv(run_dir / "system.csv")
@@ -83,7 +83,6 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
         "variant": m["variant"],
         "rep": m["rep"],
         "rate_hz": m.get("rate_hz") or 0.0,  # 0 = flat-out
-        "kind": m.get("kind", "run"),
         "frames": n,
         "p50_ms": steady.total_ms.quantile(0.50),
         "p95_ms": steady.total_ms.quantile(0.95),
@@ -105,13 +104,11 @@ def per_run(run_dir: Path, idle: dict, meter: pd.DataFrame | None) -> tuple[dict
             row[f"{src}_peak_w"] = window(df, col, t0, t1, "max")  # p.7, p.25: average and peak
             if idle.get(f"{src}_w") is not None:  # E/inference = (P - P_idle) * T / N (p.25)
                 row[f"{src}_mj_per_inf"] = (active - idle[f"{src}_w"]) * (t1 - t0) / n * 1e3
-    return row, steady.total_ms
+    return row, steady
 
 
-def stability(run_dir: Path, row: dict) -> dict:
+def stability(steady: pd.DataFrame, row: dict) -> dict:
     """R8: does p95 drift over a long run? First vs last stability_window_s (5 min) of the steady state."""
-    frames = pd.read_csv(run_dir / "frames.csv")
-    steady = frames[~frames.warmup]
     t = steady.t_unix - steady.t_unix.iloc[0]
     win = PROTOCOL["stability_window_s"]
     first, last = steady.total_ms[t < win].quantile(0.95), steady.total_ms[t > t.iloc[-1] - win].quantile(0.95)
@@ -330,12 +327,12 @@ def collect_runs(only_device: str | None, meter: pd.DataFrame | None, manifest: 
             if not current_model(m["variant"], m.get("manifest"), manifest):
                 dropped.append(meta.parent)
                 continue
-            row, total = per_run(meta.parent, idle, meter)
-            if row.pop("kind") == "stability":  # not a repetition: kept out of the medians
-                long_runs.append(stability(meta.parent, row))
+            row, steady = per_run(meta.parent, m, idle, meter)
+            if m.get("kind") == "stability":  # not a repetition: kept out of the medians
+                long_runs.append(stability(steady, row))
                 continue
             rows.append(row)
-            samples.setdefault(row["device"], {}).setdefault(run_name(row["variant"], row["rate_hz"]), []).extend(total)
+            samples.setdefault(row["device"], {}).setdefault(run_name(row["variant"], row["rate_hz"]), []).extend(steady.total_ms)
             labels[row["device"]] = m["config"].get("label")
     return rows, long_runs, samples, labels, dropped
 
