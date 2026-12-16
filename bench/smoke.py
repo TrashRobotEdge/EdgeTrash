@@ -29,6 +29,7 @@ def main():
         try:
             det = load_variant(v)
             times = [det(f)[1] for f in frames]
+            det.backend.info()  # run.py writes it after the measurement: a crash there would lose the run
             total = [t["pre_ms"] + t["infer_ms"] + t["post_ms"] for t in times[5:]]
             print(f"[ok]   {v:42} p50 {statistics.median(total):7.1f} ms")
         except Exception:
