@@ -39,7 +39,6 @@ def main():
             use_cache=False,
         )
         shutil.copy(Path(blob), out)
-    keep = inherited(v)
     register(
         name,
         out,
@@ -49,7 +48,7 @@ def main():
         source=args.variant,
         openvino=OPENVINO,
         backend_opts={"shaves": args.shaves},
-        **keep,
+        **inherited(v),
     )
 
 

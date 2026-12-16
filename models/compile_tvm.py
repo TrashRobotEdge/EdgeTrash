@@ -36,7 +36,6 @@ def main():
     name = args.variant.replace("-fp32-onnx", f"-fp32-tvm_{args.target}")
     out = model_path(name, "so")
     exe.export_library(str(out))
-    keep = inherited(v)
     register(
         name,
         out,
@@ -46,7 +45,7 @@ def main():
         source=args.variant,
         tvm_target=TARGETS[args.target],
         tuned=False,
-        **keep,
+        **inherited(v),
     )
 
 
