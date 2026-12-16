@@ -114,13 +114,15 @@ def read_rows(label_file: Path) -> list[tuple[int, tuple]]:
 def find_image(label_file: Path) -> Path | None:
     stem = label_file.with_suffix("")
     images = Path(str(stem).replace("/labels/", "/images/"))
-    for suffix in IMAGE_SUFFIXES:
+    for suffix in IMAGE_SUFFIXES + tuple(s.upper() for s in IMAGE_SUFFIXES):
         if images.with_suffix(suffix).exists():
             return images.with_suffix(suffix)
     return None
 
 
 def dw(raw: Path):
+    # Layout (checked 16/12): Images_of_Waste/YOLO_imgs/<Class><n>.jpg + .txt side by side, no names file.
+    # Class 0 = AluCan (every AluCan* file has id 0; 1-3 = Glass, HDPEM, PET).
     try:
         import kagglehub
     except ImportError:
@@ -133,26 +135,19 @@ def dw(raw: Path):
             f"Kaggle download failed ({e}). If it asks for credentials: kaggle.com > Settings > Create New Token,"
             " then set KAGGLE_USERNAME and KAGGLE_KEY"
         ) from e
-    import yaml
-
-    names = None
-    for f in sorted(root.rglob("*.yaml")):
-        content = yaml.safe_load(f.read_text(encoding="utf-8"))
-        if "names" in content:
-            names = content["names"]
-            break
-    if names is None:
-        raise SystemExit(f"dw: no *.yaml with a `names` list in {root}, check the download layout")
-    names = list(names.values()) if isinstance(names, dict) else names
-    can_id = next(i for i, n in enumerate(names) if "alu" in n.lower())
     items = []
-    for label_file in sorted(root.rglob("labels/*.txt")):
-        image = find_image(label_file)
+    for label_file in sorted(root.rglob("YOLO_imgs/*.txt")):
+        image = find_image(label_file)  # None for the few .heic files: OpenCV can't read them
         if image:
-            items.append(
-                (f"{label_file.parent.parent.name}_{label_file.stem}", image, [b for c, b in read_rows(label_file) if c == can_id])
-            )
+            items.append((label_file.stem, image, [b for c, b in read_rows(label_file) if c == 0]))
     return items, 0
+
+
+def dw_group(key: str) -> str:
+    """Consecutive shots are the same can on the same background, moved a little (AluCan1,000-1,004):
+    blocks of 50 go to train or val together, so val doesn't hold near-copies of train images."""
+    name, number = re.fullmatch(r"([A-Za-z]+)([\d,]*)", key).groups()
+    return f"{name}{int(number.replace(',', '') or 0) // 50}"
 
 
 def swim3(raw: Path):
@@ -185,15 +180,19 @@ def swim3(raw: Path):
 
 
 SOURCES = {"taco": taco, "oi": oi, "dw": dw, "swim3": swim3}
+GROUPS = {"dw": dw_group}  # sources whose near-duplicate images must stay in one split
 
 
-def split(items):
-    """Seeded 90/10 split, then background images capped at BACKGROUND_MAX of each split. Returns train, val, n_capped."""
+def split(items, group):
+    """Seeded 90/10 split by group (group(key) -> group name; most sources: one image per group), then background images capped at
+    BACKGROUND_MAX of each split. Returns train, val, n_capped."""
     items = sorted(items, key=lambda i: i[0])
-    random.Random(SEED).shuffle(items)
-    n_val = round(len(items) * VAL_FRACTION)
+    keys = sorted({group(i[0]) for i in items})
+    random.Random(SEED).shuffle(keys)
+    val_keys = set(keys[: round(len(keys) * VAL_FRACTION)])
+    random.Random(SEED).shuffle(items)  # the background cap then keeps a random subset
     out, capped = [], 0
-    for part in (items[n_val:], items[:n_val]):
+    for part in ([i for i in items if group(i[0]) not in val_keys], [i for i in items if group(i[0]) in val_keys]):
         pos = [i for i in part if i[2]]
         bg = [i for i in part if not i[2]]
         keep = int(len(pos) * BACKGROUND_MAX / (1 - BACKGROUND_MAX))
@@ -272,7 +271,7 @@ def main():
         items, dropped = SOURCES[name](args.raw / name)
         if not items:
             raise SystemExit(f"{name}: 0 images, check the download layout in {args.raw / name}")
-        train, val, capped = split(items)
+        train, val, capped = split(items, GROUPS.get(name, lambda key: key))
         n_images = n_boxes = n_bg = 0
         for part, chosen in (("train", train), ("val", val)):
             for key, src, boxes in chosen:
