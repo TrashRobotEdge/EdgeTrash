@@ -9,7 +9,8 @@ Files go to models/files/ (never git), entries to models/manifest.yaml (in git).
 INT8 = static full-integer quantization (int8 weights and activations), calibrated on --calib.
 OAK / Hailo / TVM have their own compile_*.py, starting from the onnx-fp32 variant.
 
-Every tool writes into a fresh temporary folder; we copy out the one file we need.
+Ultralytics writes its output next to its weights, so it runs on a copy of them in a temporary folder
+and we copy out the one file we need.
 """
 
 import argparse
@@ -70,9 +71,9 @@ def drop_export_date(path: Path) -> None:
 def calib_yaml(calib: Path, tmp: Path) -> Path:
     """Ultralytics wants a dataset yaml for INT8 calibration: point it at our calibration list."""
     images = tmp / "calib.txt"
-    images.write_text("\n".join(str(p) for p in read_list(calib)[:CALIB_LIMIT]) + "\n")
+    images.write_text("\n".join(str(p) for p in read_list(calib)) + "\n", encoding="utf-8")
     data = tmp / "calib.yaml"
-    data.write_text(f"path: {tmp}\ntrain: {images}\nval: {images}\nnames: {{0: object}}\n")
+    data.write_text(f"path: {tmp}\ntrain: {images}\nval: {images}\nnames: {{0: object}}\n", encoding="utf-8")
     return data
 
 
@@ -126,7 +127,7 @@ def quantize_onnx(fp32: Path, out: Path, size: int, calib: Path, exclude: list[s
 
     class Reader(CalibrationDataReader):
         def __init__(self):
-            self.it = calib_tensors(calib, size, "nchw", "float32", CALIB_LIMIT)
+            self.it = calib_tensors(calib, size)
 
         def get_next(self):
             x = next(self.it, None)
@@ -165,28 +166,24 @@ def ssdlite_litert(args, precision: str, out: Path) -> None:
         qt.load_quantization_recipe(recipe.static_wi8_ai8())
         for op in (qtyping.TFLOperationName.INPUT, qtyping.TFLOperationName.OUTPUT):
             qt.update_quantization_recipe(regex=".*", operation_name=op, algorithm_key=recipe.AlgorithmName.NO_QUANTIZE)
-        samples = [{"args_0": t} for t in calib_tensors(args.calib, args.size, "nchw", "float32", CALIB_LIMIT)]
+        samples = [{"args_0": t} for t in calib_tensors(args.calib, args.size)]
         result = qt.calibrate({"serving_default": samples}, mode=calibrator.CalibrationMode.CALIBRATION_PROFILER_BASED)
         qt.quantize(calibration_result=result).export_model(str(out), overwrite=True)
 
 
-def export_tflite(args, base: str, precisions: list[str]) -> dict[str, Path]:
-    # TFLite for every arch: litert-torch, one .tflite per call ("int8" = static int8 weights + activations).
-    outs = {}
-    for p in precisions:
-        outs[p] = model_path(f"{base}-{p}-tflite", "tflite")
-        with tempfile.TemporaryDirectory() as t:
-            tmp = Path(t)
-            if args.arch in ULTRALYTICS:  # Ultralytics -> litert-torch; its TFLite head normalises boxes to [0, 1]
-                opts = {"quantize": {"fp32": None, "int8": 8}[p]}
-                if p == "int8":
-                    opts["data"] = str(calib_yaml(args.calib, tmp))
-                ultralytics_export(args, tmp, "tflite", **opts)
-                shutil.copy(one(tmp, ".tflite"), outs[p])
-                drop_export_date(outs[p])
-            else:
-                ssdlite_litert(args, p, outs[p])
-    return outs
+def export_tflite(args, base: str, precision: str) -> Path:
+    """One .tflite via litert-torch ("int8" = static int8 weights + activations)."""
+    out = model_path(f"{base}-{precision}-tflite", "tflite")
+    if args.arch not in ULTRALYTICS:
+        ssdlite_litert(args, precision, out)
+        return out
+    with tempfile.TemporaryDirectory() as t:  # Ultralytics -> litert-torch; its TFLite head normalises boxes to [0, 1]
+        tmp = Path(t)
+        opts = {"quantize": 8, "data": str(calib_yaml(args.calib, tmp))} if precision == "int8" else {"quantize": None}
+        ultralytics_export(args, tmp, "tflite", **opts)
+        shutil.copy(one(tmp, ".tflite"), out)
+    drop_export_date(out)
+    return out
 
 
 def main():
@@ -217,20 +214,22 @@ def main():
         exclude = yolo_decode_nodes(fp32) if args.arch in ULTRALYTICS else []
         quantize_onnx(fp32, out, args.size, args.calib, exclude)
         register(f"{base}-int8-onnx", out, PKGS, backend="onnx", precision="int8", float_nodes=len(exclude), **shared, **extra, **calib)
-    tflite = [t.split("-")[1] for t in args.to if t.startswith("tflite")]
-    if tflite:
-        for precision, out in export_tflite(args, base, tflite).items():
-            register(
-                f"{base}-{precision}-tflite",
-                out,
-                PKGS,
-                backend="tflite",
-                precision=precision,
-                normalized_boxes=args.arch in ULTRALYTICS,
-                **shared,
-                **extra,
-                **(calib if precision == "int8" else {}),
-            )
+    for target in args.to:
+        if not target.startswith("tflite"):
+            continue
+        precision = target.split("-")[1]
+        out = export_tflite(args, base, precision)
+        register(
+            f"{base}-{precision}-tflite",
+            out,
+            PKGS,
+            backend="tflite",
+            precision=precision,
+            normalized_boxes=args.arch in ULTRALYTICS,
+            **shared,
+            **extra,
+            **(calib if precision == "int8" else {}),
+        )
 
 
 if __name__ == "__main__":
