@@ -11,7 +11,7 @@ leave the device). Their FP32 reference must be scored the same way (written as 
     python bench/accuracy.py --device vm --variant yolov8n-coco-640-fp32-onnx --min-score 0.2 --split ... --ann ...
 
 --skip-unchanged: do nothing if that file already holds a result for the same manifest entry, split, annotations,
---conf and --min-score (bench/dryrun.sh uses it).
+--conf, NMS iou (protocol.yaml) and --min-score (bench/dryrun.sh uses it).
 """
 
 import argparse
@@ -27,7 +27,7 @@ from pycocotools.cocoeval import COCOeval
 
 from edgetrash import load_variant
 from edgetrash.detector import read_manifest, sha256
-from meta import RAW, REPO, run_meta
+from meta import PROTOCOL, RAW, REPO, run_meta
 
 COCO_MIN_SCORE = 0.001  # COCO protocol: keep (almost) every box for mAP
 
@@ -113,7 +113,7 @@ def main():
     ap.add_argument("--variant", required=True)
     ap.add_argument("--split", type=Path, required=True, help="image list, one path per line")
     ap.add_argument("--ann", type=Path, required=True, help="COCO-format annotations json")
-    ap.add_argument("--conf", type=float, default=0.25, help="operating threshold for P/R/F1")
+    ap.add_argument("--conf", type=float, default=PROTOCOL["conf"], help="operating threshold for P/R/F1 (default: protocol.yaml)")
     ap.add_argument("--min-score", type=float, help="lowest score kept for mAP (default: the variant's nms_scores_th, else 0.001)")
     ap.add_argument("--skip-unchanged", action="store_true", help="skip if the existing result has the same model and inputs")
     args = ap.parse_args()
@@ -123,7 +123,14 @@ def main():
     suffix = "" if min_score == v.get("nms_scores_th", COCO_MIN_SCORE) else f"@{min_score}"
     dest = RAW / args.device / "accuracy" / f"{args.variant}{suffix}.json"
     # What the result depends on: the model file (via its manifest entry) and the inputs
-    inputs = {"manifest": v, "split_sha256": sha256(args.split), "ann_sha256": sha256(args.ann), "conf": args.conf, "min_score": min_score}
+    inputs = {
+        "manifest": v,
+        "split_sha256": sha256(args.split),
+        "ann_sha256": sha256(args.ann),
+        "conf": args.conf,
+        "iou": PROTOCOL["iou"],
+        "min_score": min_score,
+    }
     if args.skip_unchanged and dest.exists():
         old = json.loads(dest.read_text(encoding="utf-8"))
         if all(old.get(k) == val for k, val in inputs.items()):
@@ -132,7 +139,7 @@ def main():
 
     with contextlib.redirect_stdout(io.StringIO()):
         coco = COCO(str(args.ann))
-    det = load_variant(args.variant, conf=min_score)
+    det = load_variant(args.variant, conf=min_score, iou=PROTOCOL["iou"])
     paths = [REPO / line.strip() for line in args.split.read_text().splitlines() if line.strip()]
     results, image_ids = predict(det, paths, coco, category_ids(v["classes"], coco))
     stats = coco_map(coco, results, image_ids)

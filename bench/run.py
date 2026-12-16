@@ -25,13 +25,13 @@ import yaml
 
 from edgetrash import load_variant
 from edgetrash.detector import read_manifest
-from meta import RAW, REPO, run_meta
+from meta import PROTOCOL, RAW, REPO, run_meta
 from monitor import Monitor
 
 
 def load_config(path: Path) -> dict:
     """bench/protocol.yaml (shared by every device) + the device config, which wins where both set a value."""
-    return yaml.safe_load((REPO / "bench/protocol.yaml").read_text()) | yaml.safe_load(Path(path).read_text())
+    return PROTOCOL | yaml.safe_load(Path(path).read_text())
 
 
 def load_frames(cfg: dict) -> list:

@@ -7,8 +7,11 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 REPO = Path(__file__).resolve().parent.parent
 RAW = REPO / "results" / "raw"
+PROTOCOL = yaml.safe_load((REPO / "bench/protocol.yaml").read_text(encoding="utf-8"))  # settings shared by every device
 
 
 def git(*args: str) -> str:

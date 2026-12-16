@@ -23,15 +23,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-import yaml  # noqa: E402
 from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter  # noqa: E402
 
 from edgetrash.detector import read_manifest  # noqa: E402
-from meta import RAW, REPO  # noqa: E402
+from meta import PROTOCOL, RAW, REPO  # noqa: E402
 from power import load_meter_csv  # noqa: E402
 
 OUT, FIG = REPO / "results", REPO / "results" / "figures"
-PROTOCOL = yaml.safe_load((REPO / "bench/protocol.yaml").read_text(encoding="utf-8"))
 # Reference categorical palette (dataviz skill), fixed order: colour follows the variant, never its rank.
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 INK, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
