@@ -103,8 +103,6 @@ class YoloFolder(torch.utils.data.Dataset):
         rgb, lb = letterbox(frame, SIZE)
         # <root>/images/<split>/x.jpg -> <root>/labels/<split>/x.txt (empty file = background)
         label_file = path.parents[2] / "labels" / path.parent.name / f"{path.stem}.txt"
-        if not label_file.exists():
-            raise FileNotFoundError(label_file)
         rows = np.loadtxt(label_file, ndmin=2)
         cls, cx, cy, bw, bh = rows.T if len(rows) else (np.zeros(0),) * 5
         boxes = np.column_stack([(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h])
