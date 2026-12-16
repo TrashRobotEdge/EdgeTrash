@@ -292,7 +292,8 @@ def main():
     splits = REPO / "data/splits"
     splits.mkdir(exist_ok=True)
     lists = {part: sorted(str(p) for p in paths) for part, paths in files.items()}
-    lists["calib"] = sorted(random.Random(SEED).sample(lists["val"], min(N_CALIB, len(lists["val"]))))
+    # From train: val is what bench/accuracy.py scores, and calibration must stay out of it (Benchmarking p.13)
+    lists["calib"] = sorted(random.Random(SEED).sample(lists["train"], min(N_CALIB, len(lists["train"]))))
     for part, paths in lists.items():
         (splits / f"cans-{part}.txt").write_text("".join(p + "\n" for p in paths), encoding="utf-8")
 

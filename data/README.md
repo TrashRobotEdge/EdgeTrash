@@ -27,7 +27,7 @@
 | [SWiM3](https://github.com/Burhan-Ahmed/SWiM3-Dataset) (`Old_version/`: the only folder with the 10 classes) | Can | images with Metalcap, `_aug` copies | research / educational use |
 
 - Images without a can but with other objects are background (empty label file), at most 10 % of each split: they teach "bottle is not a can"
-- Long side resized to 1280 px, JPEG. Split per source 90 / 10, seed 0. `calib` = 200 images from val, same seed. No test split: the test set is our own frames
+- Long side resized to 1280 px, JPEG. Split per source 90 / 10, seed 0. `calib` = 200 images from **train**, same seed: val is the accuracy set, so calibration stays out of it (p.13). No test split: the test set is our own frames
 - Needs `pip install fiftyone==1.22.1 kagglehub==1.0.2`, in its own venv or on Colab ([steps](../models/README.md#train-on-colab-no-gpu-on-the-vms)): fiftyone wants opencv-python-headless < 5, we pin 5.1. Kaggle (Drinking Waste, not tried yet): if it asks for a token, set KAGGLE_USERNAME and KAGGLE_KEY. An anonymous download of another public dataset worked
 - Roboflow sets skipped (need an account)
 
