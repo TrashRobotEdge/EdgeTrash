@@ -19,14 +19,12 @@ from pathlib import Path
 import torch
 import yaml
 
-from common import MODEL_DIR, REPO, ULTRALYTICS, pretrained
+from common import REPO, ULTRALYTICS, model_path, pretrained
 
 
-def train_ultralytics(args) -> Path:
+def train_ultralytics(args, device: str) -> Path:
     from ultralytics import YOLO
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"[train] {args.arch} on {device}")
     run = REPO / "runs" / f"{args.arch}-{args.tag}"
     if args.resume:
         last = run / "weights" / "last.pt"
@@ -54,7 +52,7 @@ def train_ultralytics(args) -> Path:
     return Path(model.trainer.best)
 
 
-def train_ssdlite(args) -> Path:
+def train_ssdlite(args, device: str) -> Path:
     import ssdlite
 
     spec = yaml.safe_load(Path(args.data).read_text(encoding="utf-8"))
@@ -63,8 +61,6 @@ def train_ssdlite(args) -> Path:
     data = ssdlite.YoloFolder(root / spec["train"])
     # Targets differ in size per image (different box counts): keep them as lists, don't stack.
     loader = torch.utils.data.DataLoader(data, batch_size=args.batch, shuffle=True, collate_fn=lambda b: tuple(zip(*b, strict=True)))
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"[train] ssdlite on {device}")
     torch.manual_seed(0)
     model = ssdlite.build(len(names)).to(device).train()
     opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9, weight_decay=4e-5)
@@ -129,9 +125,10 @@ def main():
     p.add_argument("--tag", default="cans", help="weights name in the variant, e.g. cans (no '-')")
     p.add_argument("--resume", action="store_true", help="continue the interrupted run of this --arch/--tag from runs/")
     args = p.parse_args()
-    best = train_ultralytics(args) if args.arch in ULTRALYTICS else train_ssdlite(args)
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    out = MODEL_DIR / f"{args.arch}-{args.tag}.pt"
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"[train] {args.arch} on {device}")
+    best = train_ultralytics(args, device) if args.arch in ULTRALYTICS else train_ssdlite(args, device)
+    out = model_path(f"{args.arch}-{args.tag}", "pt")
     shutil.copy(best, out)
     print(f"[train] {out}")
 
