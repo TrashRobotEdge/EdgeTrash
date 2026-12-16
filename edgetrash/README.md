@@ -11,7 +11,7 @@ detections, timings = det(bgr_frame)  # [Detection(cls, score, box)], {pre_ms, i
 
 Every backend runs the same three stages, each timed with `time.perf_counter`:
 
-- `preprocess.py`: letterbox (shared by every backend and by calibration).
+- `preprocess.py`: letterbox (shared by every model backend, not HSV, and by calibration).
 - `backends/<runtime>_backend.py`: one small class per runtime (`onnx`, `tflite`, `tvm`, `hailo`, `oak`, `hsv`), interface in `backends/__init__.py`. Imported lazily, so a Pi without DepthAI still runs ONNX.
 - `postprocess.py`: decoders per head (`yolo`, `ssd`, `hailo_nms`) + NMS + boxes back to frame pixels.
 

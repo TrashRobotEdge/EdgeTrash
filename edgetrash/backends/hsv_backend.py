@@ -10,7 +10,7 @@ import numpy as np
 
 
 class Backend:
-    # Detector.preprocess hands us an HSV image for the hsv head and never reads dtype, so only layout is informative
+    # Unused: Detector.preprocess converts to HSV itself; set only to match the backend interface
     layout, dtype = "hsv", "uint8"
 
     def __init__(self, path, ranges, min_area: int):  # path: unused, every backend is built as Backend(path, **backend_opts)
