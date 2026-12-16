@@ -15,11 +15,10 @@ CONFIG="${1:?usage: bash bench/device.sh <config> [--reps N]}"; shift  # after s
 CFG=bench/configs/$CONFIG.yaml
 [[ -f $CFG ]] || { echo "[XX] no $CFG"; exit 2; }
 EVAL=(--split data/splits/coco-eval.txt --ann data/coco/annotations/coco-eval-subset.json)
-# the results folder is the config's device: field; variants = those with a model file (TVM: compiled in S4)
-# Python prints "<device> <v1> <v2> ...": read puts the first word in DEVICE, the rest in variants.
-# It runs from bench/ so it can import run.py and sweep.py, hence the ../ paths.
-read -r DEVICE variants < <(cd bench && ../$PY -c "import sys; from run import load_config; from sweep import available
-c = load_config(sys.argv[1]); print(c['device'], *available(c['variants'])[0])" "../$CFG") || { echo "[XX] can't read $CFG"; exit 2; }
+# Python prints "<device> <v1> <v2> ...": DEVICE = the config's device: field (the results folder),
+# variants = those with a model file (TVM: compiled in S4)
+read -r DEVICE variants < <(PYTHONPATH=bench $PY -c 'import sys; from run import load_config; from sweep import available
+c = load_config(sys.argv[1]); print(c["device"], *available(c["variants"])[0])' "$CFG") || { echo "[XX] can't read $CFG"; exit 2; }
 failed=()  # steps that failed, listed at the end
 
 echo "== latency: $CONFIG $(date -u +%FT%TZ)"
