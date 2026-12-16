@@ -3,7 +3,19 @@ The .hef files carry Hailo's NMS (models/compile_hailo.py), so the output is per
 head "hailo_nms". That NMS runs in HailoRT on the Pi's CPU (zoo recipe engine=cpu), inside
 infer(): infer_ms = chip + host NMS. Scores under the .hef's nms_scores_th (0.2) are dropped."""
 
+from importlib import metadata
+
 import hailo_platform as hp
+
+
+def hailort_version() -> str | None:
+    """apt's python3-hailort may not set __version__ or register pip metadata: never crash on it."""
+    if v := getattr(hp, "__version__", None):
+        return v
+    try:
+        return metadata.version("hailort")
+    except metadata.PackageNotFoundError:
+        return None
 
 
 class Backend:
@@ -29,7 +41,7 @@ class Backend:
         return [res[n][0] for n in self.out_names]  # batch of 1
 
     def info(self):
-        return {"runtime": "hailort", "version": hp.__version__, "outputs": self.out_names}
+        return {"runtime": "hailort", "version": hailort_version(), "outputs": self.out_names}
 
     def __del__(self):
         for ctx in ("_pipe", "_active"):

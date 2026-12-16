@@ -29,13 +29,14 @@ def main():
         try:
             det = load_variant(v)
             times = [det(f)[1] for f in frames]
+            det.backend.info()  # run.py writes it after the measurement: a crash there would lose the run
             total = [t["pre_ms"] + t["infer_ms"] + t["post_ms"] for t in times[5:]]
             print(f"[ok]   {v:42} p50 {statistics.median(total):7.1f} ms")
         except Exception:
             failed.append(v)
             print(f"[FAIL] {v}\n{traceback.format_exc(limit=3)}")
     for v in missing:
-        print(f"[--]   {v:42} no model file: VM -> bash models/fetch.sh, Pi -> USB bundle (setup/README.md)")
+        print(f"[--]   {v:42} no model file: bash models/fetch.sh (TVM: compiled on the Pi, S4)")
     sys.exit(1 if failed else 0)
 
 

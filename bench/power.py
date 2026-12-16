@@ -2,9 +2,9 @@
 
 - Pi 5 PMIC (point D): `vcgencmd pmic_read_adc`, sum of V x I over the rails it reports.
   Covers the board's own rails only: not USB devices (OAK) and not the full 5 V input.
-- Inline USB-C meter (point B, the reference): its model and export format are still open
-  (issue #6). Until then: export its log to CSV with columns `t_unix,watts` and pass it to
-  analyze.py with --meter. If it has no log, write down readings by hand in the same format.
+- Inline USB-C meter (point B, the reference): JT-TC66C, logged at 1 Hz over Bluetooth by rd-usb on the
+  laptop (docs/hardware/pi4-logs/RESULTS.md). Save its CSV export in results/meter/: analyze.py reads every
+  file there. Its timestamps are the laptop's clock, the runs' are the Pi's: both must be on internet time.
 """
 
 import re
@@ -35,7 +35,8 @@ def pmic_watts() -> float:
 
 
 def load_meter_csv(path: Path) -> pd.DataFrame:
-    df = pd.read_csv(path)
+    """rd-usb's export (`Unix time`, `Power (W)`) or a hand-made CSV with columns t_unix,watts."""
+    df = pd.read_csv(path).rename(columns={"Unix time": "t_unix", "Power (W)": "watts"})
     missing = {"t_unix", "watts"} - set(df.columns)
     if missing:
         raise ValueError(f"{path}: meter CSV needs columns t_unix,watts (missing {missing})")

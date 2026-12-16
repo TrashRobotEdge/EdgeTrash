@@ -43,7 +43,7 @@ def load_frames(cfg: dict) -> list:
     if missing := [p for p, f in zip(paths, frames, strict=True) if f is None]:
         raise SystemExit(
             f"{len(missing)}/{len(paths)} frames unreadable, e.g. {missing[0]}: "
-            "on the VM say yes to the COCO download (setup.sh --config vm-dev), on a Pi re-run the bundle's install.sh"
+            "on the VM say yes to the COCO download (setup.sh --config vm-dev), on a Pi re-run setup/setup.sh (it fetches them)"
         )
     return frames
 
