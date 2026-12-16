@@ -11,10 +11,9 @@ from pathlib import Path
 import cv2
 import yaml
 
-from edgetrash.detector import MANIFEST, MODEL_DIR, sha256
+from edgetrash.detector import MANIFEST, MODEL_DIR, REPO, sha256
 from edgetrash.preprocess import letterbox, to_tensor
 
-REPO = MANIFEST.parent.parent
 # Ultralytics installs missing packages on the fly, unpinned. Off: a missing package must fail loudly.
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
@@ -46,28 +45,26 @@ def versions(*packages: str) -> dict:
 
 def relative_argv() -> list[str]:
     """The command line with repo paths made relative: same string on every machine."""
-    return [str(Path(a).relative_to(REPO)) if Path(a).is_absolute() and Path(a).is_relative_to(REPO) else a for a in sys.argv]
+    return [str(Path(a).relative_to(REPO)) if Path(a).is_relative_to(REPO) else a for a in sys.argv]
 
 
 def register(name: str, file: Path | None, packages: tuple[str, ...] = (), **entry) -> None:
     """Add or replace one variant in models/manifest.yaml. Records the command that made it."""
-    data = yaml.safe_load(MANIFEST.read_text()) if MANIFEST.exists() else {}
+    data = yaml.safe_load(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
     data = data or {}
     variants = data.setdefault("variants", {})
     if file is not None:
         entry = {"file": file.name, "sha256": sha256(file), "size_mb": round(file.stat().st_size / 1e6, 2), **entry}
     entry["made_by"] = "python " + shlex.join(relative_argv())
-    entry["versions"] = versions(*packages)
+    vers = versions(*packages)
     # Compare without the date: same file, same command, same tools -> keep the old entry (and its date).
     old = {k: v for k, v in variants.get(name, {}).items() if k != "made_at"}
-    if old == entry:
+    if old == {**entry, "versions": vers}:
         print(f"[manifest] {name} unchanged")
         return
     made_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    new = {k: v for k, v in entry.items() if k != "versions"}
-    # versions goes last only so the YAML reads well
-    variants[name] = {**new, "made_at": made_at, "versions": entry["versions"]}
-    MANIFEST.write_text(yaml.safe_dump(data, sort_keys=False))
+    variants[name] = {**entry, "made_at": made_at, "versions": vers}  # versions last: the YAML reads better
+    MANIFEST.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     print(f"[manifest] {name}")
 
 
@@ -78,17 +75,17 @@ def model_path(name: str, ext: str) -> Path:
 
 def pretrained(arch: str) -> Path:
     """Where Ultralytics downloads the COCO weights: models/files/ (never git)."""
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    return MODEL_DIR / f"{arch}.pt"
+    return model_path(arch, "pt")
 
 
 def read_list(list_file: Path) -> list[Path]:
-    """A split file: one image path per line, relative to the repo root."""
-    return [REPO / line.strip() for line in Path(list_file).read_text().splitlines() if line.strip()]
+    """The first CALIB_LIMIT images of a calibration split: one path per line, relative to the repo root."""
+    lines = Path(list_file).read_text(encoding="utf-8").splitlines()
+    return [REPO / line.strip() for line in lines if line.strip()][:CALIB_LIMIT]
 
 
-def calib_tensors(list_file: Path, size: int, layout: str = "nchw", dtype: str = "float32", limit: int | None = None):
+def calib_tensors(list_file: Path, size: int):
     """Calibration inputs with exactly our preprocessing (Benchmarking p.13: calibration set disjoint from test)."""
-    for path in read_list(list_file)[:limit]:
+    for path in read_list(list_file):
         rgb, _ = letterbox(cv2.imread(str(path)), size)
-        yield to_tensor(rgb, layout, dtype)
+        yield to_tensor(rgb, "nchw", "float32")
