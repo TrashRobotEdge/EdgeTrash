@@ -17,18 +17,16 @@ import re
 import textwrap
 from pathlib import Path
 
-import matplotlib
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter  # noqa: E402
+from edgetrash.detector import read_manifest
+from meta import PROTOCOL, RAW, REPO
+from power import load_meter_csv
 
-from edgetrash.detector import read_manifest  # noqa: E402
-from meta import PROTOCOL, RAW, REPO  # noqa: E402
-from power import load_meter_csv  # noqa: E402
-
+plt.switch_backend("Agg")  # files only: a Pi over ssh has no display
 OUT, FIG = REPO / "results", REPO / "results" / "figures"
 # Reference categorical palette (dataviz skill), fixed order: colour follows the variant, never its rank.
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
