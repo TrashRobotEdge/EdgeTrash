@@ -1,7 +1,7 @@
 """Raw logs -> summary tables + figures (Benchmarking p.31, p.35). Never edit the outputs by hand.
 
     python bench/analyze.py                         # every device under results/raw/
-    python bench/analyze.py --meter meter.csv       # add the inline meter (columns t_unix,watts)
+    python bench/analyze.py --meter meter.csv       # only this meter log, instead of every results/meter/*.csv
 
 Only results made with the model files in models/manifest.yaml count (same sha256): the others are listed, not used.
 
@@ -344,10 +344,12 @@ def collect_runs(only_device: str | None, meter: pd.DataFrame | None, manifest: 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--meter", type=Path, help="inline meter log, columns t_unix,watts")
+    ap.add_argument("--meter", type=Path, help="inline meter log (default: every results/meter/*.csv)")
     ap.add_argument("--device", help="only this device")
     args = ap.parse_args()
-    meter = load_meter_csv(args.meter) if args.meter else None
+    logs = [args.meter] if args.meter else sorted((OUT / "meter").glob("*.csv"))
+    # sessions never overlap in time, so one table: each run picks its own time window
+    meter = pd.concat([load_meter_csv(p) for p in logs]).sort_values("t_unix") if logs else None
     FIG.mkdir(parents=True, exist_ok=True)
 
     manifest = read_manifest()
