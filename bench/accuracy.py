@@ -141,7 +141,7 @@ def main():
     with contextlib.redirect_stdout(io.StringIO()):
         coco = COCO(str(args.ann))
     det = load_variant(args.variant, conf=min_score, iou=PROTOCOL["iou"])
-    paths = [REPO / line.strip() for line in args.split.read_text().splitlines() if line.strip()]
+    paths = [REPO / line.strip() for line in args.split.read_text(encoding="utf-8").splitlines() if line.strip()]
     results, image_ids = predict(det, paths, coco, category_ids(v["classes"], coco))
     stats = coco_map(coco, results, image_ids)
     tp, fp, fn = precision_recall(results, coco, image_ids, args.conf)
@@ -165,7 +165,7 @@ def main():
         "meta": run_meta(),
     }
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(out, indent=2))
+    dest.write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(json.dumps({k: out[k] for k in ("variant", "map50_95", "map50", "precision", "recall", "f1")}))
 
 

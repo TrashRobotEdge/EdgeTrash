@@ -64,7 +64,7 @@ def idle_power(device_dir: Path, meter: pd.DataFrame | None) -> dict:
     runs = sorted((device_dir / "idle").glob("*/meta.json"))
     if not runs:
         return {}
-    m = json.loads(runs[-1].read_text())
+    m = json.loads(runs[-1].read_text(encoding="utf-8"))
     sys_df = pd.read_csv(runs[-1].parent / "system.csv")
     return {"pmic_w": window(sys_df, "pmic_w", m["t_start"], m["t_end"]), "meter_w": window(meter, "watts", m["t_start"], m["t_end"])}
 

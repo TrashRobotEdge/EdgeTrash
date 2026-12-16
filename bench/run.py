@@ -31,14 +31,14 @@ from monitor import Monitor
 
 def load_config(path: Path) -> dict:
     """bench/protocol.yaml (shared by every device) + the device config, which wins where both set a value."""
-    return PROTOCOL | yaml.safe_load(Path(path).read_text())
+    return PROTOCOL | yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
 def load_frames(cfg: dict) -> list:
     lst = REPO / cfg["frames"]
     if not lst.exists():
         raise SystemExit(f"{lst} missing: on the VM run bash setup/setup.sh --config vm-dev (writes the COCO splits)")
-    paths = [REPO / p.strip() for p in lst.read_text().splitlines() if p.strip()][: cfg["n_frames"]]
+    paths = [REPO / p.strip() for p in lst.read_text(encoding="utf-8").splitlines() if p.strip()][: cfg["n_frames"]]
     frames = [cv2.imread(str(p)) for p in paths]
     if missing := [p for p, f in zip(paths, frames, strict=True) if f is None]:
         raise SystemExit(
@@ -65,7 +65,7 @@ def run_idle(cfg: dict) -> Path:
     d = out_dir(cfg["device"], "idle")
     pd.DataFrame(rows).to_csv(d / "system.csv", index=False)
     meta = {"kind": "idle", "t_start": t0, "t_end": time.time(), "config": cfg, "meta": run_meta()}
-    (d / "meta.json").write_text(json.dumps(meta, indent=2))
+    (d / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return d
 
 
@@ -138,7 +138,7 @@ def run_variant(cfg: dict, variant: str, rep: int | None, kind: str = "run", rat
         "config": cfg,
         "meta": run_meta(),
     }
-    (d / "meta.json").write_text(json.dumps(meta, indent=2, default=str))
+    (d / "meta.json").write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8")
     steady = pd.DataFrame(rows[warmup:])["total_ms"]
     label = f"rep {rep}" if kind == "run" else kind
     print(

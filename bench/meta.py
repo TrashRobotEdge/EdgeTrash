@@ -20,7 +20,7 @@ def git(*args: str) -> str:
 
 def read(path: str) -> str | None:
     try:
-        return Path(path).read_text().strip("\x00 \n")
+        return Path(path).read_text(encoding="utf-8").strip("\x00 \n")
     except OSError:
         return None
 

@@ -17,7 +17,7 @@ FREQ = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
 
 def read_num(path: Path, scale: float) -> float | None:
     try:
-        return int(path.read_text()) / scale
+        return int(path.read_text(encoding="utf-8")) / scale
     except (OSError, ValueError):
         return None
 
