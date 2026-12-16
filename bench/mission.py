@@ -111,6 +111,7 @@ def check_configs(m: dict, req: pd.DataFrame, robots: dict, summary: pd.DataFram
     Latency and power come from the run paced at R1 when there is one: that's the robot's load (a paced p95 can be
     far above flat-out: caches and clocks go cold between frames). Else flat-out, said in the source column."""
     r1, r2 = requirement(req, R1), requirement(req, R2)
+    rest = m["rest_w"] if m["rest_w"] is not None else math.nan
     rows = []
     for robot, (dev, variants) in robots.items():
         dev = device or dev
@@ -121,10 +122,9 @@ def check_configs(m: dict, req: pd.DataFrame, robots: dict, summary: pd.DataFram
                 rows.append({"robot_config": robot, "device": dev, "variant": v, "source": "no results"})
                 continue
             robot_load = paced.iloc[0] if len(paced) else flat.iloc[0]
-            watts = next(
-                (robot_load[c] for c in ("meter_w", "pmic_w") if c in robot_load and pd.notna(robot_load[c])), math.nan
-            )  # meter = reference (p.27)
-            rest = m["rest_w"] if m["rest_w"] is not None else math.nan
+            watts = robot_load.get("meter_w", math.nan)  # meter = reference (p.27), else the PMIC
+            if pd.isna(watts):
+                watts = robot_load.get("pmic_w", math.nan)
             rows.append(
                 {
                     "robot_config": robot,
