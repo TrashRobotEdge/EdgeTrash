@@ -383,10 +383,19 @@ def collect_runs(only_device: str | None, meter: pd.DataFrame | None, manifest: 
     return rows, long_runs, samples, labels, dropped
 
 
+def keep_others(new: pd.DataFrame, path: Path, only_device: str | None) -> pd.DataFrame:
+    """With --device, the other devices' rows already in the table stay: only this device's are replaced."""
+    if not only_device or not path.exists():
+        return new
+    old = pd.read_csv(path)
+    old = old[old.device != only_device]
+    return pd.concat([old, new], ignore_index=True).sort_values(["device", "variant"], kind="stable").reset_index(drop=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--meter", type=Path, help="inline meter log, columns t_unix,watts")
-    ap.add_argument("--device", help="only this device")
+    ap.add_argument("--device", help="only this device: its rows and figures are replaced, the other devices' stay")
     args = ap.parse_args()
     meter = load_meter_csv(args.meter) if args.meter else None
     FIG.mkdir(parents=True, exist_ok=True)
@@ -394,7 +403,8 @@ def main():
     manifest = read_manifest()
     rows, long_runs, samples, labels, dropped = collect_runs(args.device, meter, manifest)
     if long_runs:
-        pd.DataFrame(long_runs).to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
+        stab = keep_others(pd.DataFrame(long_runs), OUT / "stability.csv", args.device)
+        stab.to_csv(OUT / "stability.csv", index=False, float_format="%.3f")
     acc = accuracy_table(manifest, dropped)
     if dropped:
         print(f"skipped {len(dropped)} results made with another model file (sha256 != models/manifest.yaml): rerun them")
@@ -409,13 +419,15 @@ def main():
         print("no runs yet under results/raw/")
         return
     summary = summarize(pd.DataFrame(rows))
-    summary.to_csv(OUT / "summary.csv", index=False, float_format="%.3f")
+    keep_others(summary, OUT / "summary.csv", args.device).to_csv(OUT / "summary.csv", index=False, float_format="%.3f")
     print(
         summary[["device", "variant", "rate_hz", "reps", "p50_ms", "p95_ms", "p95_iqr_ms", "fps"]].to_string(
             index=False, float_format="%.1f"
         )
     )
-    for old in FIG.glob("*.png"):  # figures are outputs: regenerate them all, no stale ones
+    # figures are outputs: regenerate them all, no stale ones (with --device: only that device's)
+    stale = [*FIG.glob(f"*_{args.device}.png"), *FIG.glob(f"*_{args.device}_*.png")] if args.device else FIG.glob("*.png")
+    for old in stale:
         old.unlink()
     for device, by_variant in samples.items():
         fig_cdf(device, by_variant, labels[device])
