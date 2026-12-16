@@ -11,8 +11,7 @@ from torch import nn
 
 class SplitC2f(nn.Module):
     """Ultralytics C2f with its first conv split in two halves: same maths, no tensor.chunk().
-    torch-pruning can't follow chunk() (wrong channel indices), its YOLOv8 example does the same.
-    Must not live in prune.py's __main__: torch.save would pickle it as __main__.SplitC2f."""
+    torch-pruning can't follow chunk() (wrong channel indices), its YOLOv8 example does the same."""
 
     def __init__(self, c2f: nn.Module):
         super().__init__()

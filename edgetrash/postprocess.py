@@ -37,7 +37,7 @@ def decode_yolo(out: np.ndarray, size: int, conf: float, normalized: bool):
         out = out.T
     scores_all = out[4:]
     classes = scores_all.argmax(0)
-    scores = scores_all[classes, np.arange(scores_all.shape[1])]
+    scores = scores_all.max(0)
     m = scores > conf
     cx, cy, w, h = out[:4, m]
     boxes = np.column_stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2])
@@ -52,7 +52,8 @@ def decode_ssd(deltas: np.ndarray, logits: np.ndarray, anchors: np.ndarray, conf
     acx, acy = anchors[:, 0] + aw / 2, anchors[:, 1] + ah / 2
     d = deltas[0]
     cx, cy = d[:, 0] / wx * aw + acx, d[:, 1] / wy * ah + acy
-    w, h = np.exp(np.minimum(d[:, 2] / ww, MAX_LOG_SCALE)) * aw, np.exp(np.minimum(d[:, 3] / wh, MAX_LOG_SCALE)) * ah
+    w = np.exp(np.minimum(d[:, 2] / ww, MAX_LOG_SCALE)) * aw
+    h = np.exp(np.minimum(d[:, 3] / wh, MAX_LOG_SCALE)) * ah
     boxes = np.column_stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2])
     e = np.exp(logits[0] - logits[0].max(1, keepdims=True))
     probs = (e / e.sum(1, keepdims=True))[:, 1:]  # drop background

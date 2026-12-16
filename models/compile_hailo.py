@@ -18,7 +18,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from common import CALIB_LIMIT, MODEL_DIR, model_path, read_list, register
+from common import MODEL_DIR, model_path, read_list, register
 from edgetrash.detector import read_manifest
 
 ZOO_NAME = {"yolov8n": "yolov8n", "yolo11n": "yolov11n"}  # yolov5nu / ssdlite: no zoo recipe (docs/problems.md)
@@ -105,7 +105,7 @@ def main():
         tmp = Path(t)
         calib_dir = tmp / "calib"
         calib_dir.mkdir()
-        for p in read_list(args.calib)[:CALIB_LIMIT]:
+        for p in read_list(args.calib):
             (calib_dir / p.name).symlink_to(p)
         hailomz = Path(sys.executable).parent / "hailomz"  # the venv's own CLI, activated or not
         if not hailomz.exists():
