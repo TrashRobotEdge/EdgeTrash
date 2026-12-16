@@ -1,4 +1,6 @@
 device,variant,ref_only,min_score,map50_95,map50,precision,precision_lo,precision_hi,recall,recall_lo,recall_hi,f1,tp,fp,fn,n_images,reference,drop_points,gate_pass
+oak,ssdlite-coco-320-fp16-oak,False,0.001,0.1302,0.2247,0.5189,0.4914,0.5463,0.174,0.1623,0.1864,0.2606,659,611,3128,500,ssdlite-coco-320-fp32-onnx,8.01,False
+oak,yolov8n-coco-640-fp16-oak,False,0.001,0.3961,0.5558,0.7185,0.701,0.7354,0.5001,0.4842,0.516,0.5898,1894,742,1893,500,yolov8n-coco-640-fp32-onnx,-0.01,True
 vm,ssdlite-coco-320-fp32-onnx,False,0.001,0.2103,0.3347,0.6541,0.6293,0.6781,0.2517,0.2381,0.2657,0.3635,953,504,2834,500,ssdlite-coco-320-fp32-onnx,0.0,True
 vm,ssdlite-coco-320-fp32-tflite,False,0.001,0.2103,0.3347,0.6541,0.6293,0.6781,0.2517,0.2381,0.2657,0.3635,953,504,2834,500,ssdlite-coco-320-fp32-onnx,0.0,True
 vm,ssdlite-coco-320-int8-onnx,False,0.001,0.1832,0.2982,0.5997,0.5742,0.6247,0.2287,0.2156,0.2423,0.3311,866,578,2921,500,ssdlite-coco-320-fp32-onnx,2.71,False

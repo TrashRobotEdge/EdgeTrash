@@ -86,10 +86,23 @@ Idle (camera booted, no pipeline, 60 s): 37.5–40.1 °C, LEON CSS 2 %. Cold sta
 - Host = Mac: the host decode (8–11 ms) would be slower on the Pi 4. The camera → host part is the camera's.
 - Temperatures rose ~10 °C over the 45 min campaign; the interleaved order spreads it over every cell.
 
+## Replay benchmark on COCO (`bench/sweep.py` + `bench/accuracy.py`, device `oak`, 2026-12-16)
+The protocol's L1 benchmark, same as every other device: the 100 COCO bench frames sent from the host over USB, inference on the camera's VPU, 5 reps; accuracy on the 500 COCO eval images from the camera's own output. Host = the Mac (pre/post-processing on its CPU: compare the `infer` stage with other devices, not the total, until the Pi 4 runs it). First run of the OAK backend on a real camera (#41).
+
+| Model | Latency p50 / p95 (ms) | fps | pre / infer / post (ms) | mAP@0.5:0.95 (FP32 ref on the VM) | Drop vs FP32 | Gate (≤ 1 pt) | OAK max temp / LEON CSS / DDR |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| yolov8n 640 FP16 | 136.2 / 139.4 | 7.4 | 1.4 / 132.0 / 2.7 | **0.396** (0.396) | −0.01 pt | ✓ | 47.0 °C / 3.9 % / 36.6 MiB |
+| ssdlite 320 FP16 | 65.2 / 68.6 | 15.4 | 0.5 / 59.7 / 4.8 | **0.130** (0.210) | **8.0 pts** | ✗ | 45.4 °C / 4.0 % / 28.0 MiB |
+
+- **yolov8n's FP16 blob is as accurate as FP32** (0.3961 vs 0.3960, recall 0.500 vs 0.503).
+- **ssdlite's FP16 blob loses 8 points** (recall 0.174 vs 0.252): open problem, [problems.md](../../problems.md) 2026-12-16.
+- Replay vs live: replay is faster (65 vs 93 ms for ssdlite) because no camera capture, ISP or stereo runs; but it adds a USB upload per frame the robot never does. LEON CSS 4 % here vs 9–37 % live: moving camera frames is what loads the LEONs.
+
 ## Next
 - Full thermal run from a cool camera: `python tools/oak/oak_thermal.py --fps 20` (120 s idle, 600 s load, 60 s cooldown), then the same with `--ir` on the Y adapter. Note the ambient temperature.
 - Robot setting: **18–20 fps** (20 is close to the network's ~21 fps max: a heavier can model or a hot chip could bring the queue back). Re-measure the network's max fps with the can model.
-- Replay benchmark on COCO with the camera (`bench/sweep.py --config bench/configs/oak.yaml` + `bench/accuracy.py --device oak`): accuracy of our OAK files and a frame-for-frame comparison with the Pi and Hailo. The camera's telemetry is now logged in those runs too.
+- Find why ssdlite's FP16 blob loses 8 mAP points: compare its raw outputs with the FP32 ONNX on the same frames.
+- Replay benchmark with the Pi 4 as host, so the total latency is the robot's.
 - Same live runs with the Pi 4 as host (the robot's), to see the host decode cost.
 
 ## Files (`docs/hardware/oak-logs/`)

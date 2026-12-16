@@ -1,0 +1,64 @@
+{
+  "variant": "yolov8n-coco-640-fp16-oak",
+  "split": "data/splits/coco-eval.txt",
+  "n_images": 500,
+  "ann": "data/coco/annotations/coco-eval-subset.json",
+  "manifest": {
+    "file": "yolov8n-coco-640-fp16-oak.blob",
+    "sha256": "d305887e7e7cb94be094f01e92ba175e84b779f9488842997731223d84d96069",
+    "size_mb": 6.47,
+    "backend": "oak",
+    "precision": "fp16",
+    "source": "yolov8n-coco-640-fp32-onnx",
+    "openvino": "2022.1",
+    "backend_opts": {
+      "shaves": 6
+    },
+    "arch": "yolov8n",
+    "weights": "coco",
+    "input_size": 640,
+    "head": "yolo",
+    "classes": "coco80",
+    "made_by": "python models/compile_oak.py --variant yolov8n-coco-640-fp32-onnx",
+    "made_at": "2026-11-26T13:17:56Z",
+    "versions": {
+      "python": "3.10.12",
+      "blobconverter": "1.4.3"
+    }
+  },
+  "split_sha256": "a6f243ac03c511bf4a8bf74c07d03de5ae596e3f66ecdcc895b9265dada413b5",
+  "ann_sha256": "1458b5d24863ac71e07a25db80d4e95ef402a1421d3a7a3db39545af4bb58615",
+  "conf": 0.25,
+  "min_score": 0.001,
+  "map50_95": 0.3961,
+  "map50": 0.5558,
+  "tp": 1894,
+  "fp": 742,
+  "fn": 1893,
+  "precision": 0.7185,
+  "recall": 0.5001,
+  "f1": 0.5898,
+  "backend": {
+    "runtime": "depthai",
+    "version": "3.12.2",
+    "shaves": 6,
+    "device_id": "14442C10F14DDCD600",
+    "usb": "SUPER"
+  },
+  "meta": {
+    "commit": "9a8153c2ba4a2bafbc0f78cf4dd159c9bcba68b8",
+    "dirty": [
+      "bench/smoke.py",
+      "edgetrash/backends/oak_backend.py"
+    ],
+    "command": "python bench/accuracy.py --device oak --variant yolov8n-coco-640-fp16-oak --split data/splits/coco-eval.txt --ann data/coco/annotations/coco-eval-subset.json",
+    "utc": "2026-12-16T10:22:11Z",
+    "host": "MacBook-Pro-de-Loic.local",
+    "machine": "arm64",
+    "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "kernel": "27.2.0",
+    "python": "3.13.18",
+    "model": null,
+    "governor": null
+  }
+}
