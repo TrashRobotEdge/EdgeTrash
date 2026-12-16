@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One setup script for every device. Asks which config, installs exactly that, checks it,
-# then runs a smoke test. Safe to re-run: it only adds what is missing.
+# then runs a smoke test (not vm-hailo). Safe to re-run: it only adds what is missing.
 #
 #   bash setup/setup.sh                          # menu
 #   bash setup/setup.sh --config pi5-hailo       # no menu
